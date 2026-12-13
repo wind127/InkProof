@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "reviews": [
+    {
+      "id": "R1",
+      "block": "L2",
+      "title": "能否使用“显著”？",
+      "before": "显著提升至",
+      "severity": "major",
+      "reason": "只列出了两组准确率，未提供显著性检验结果。",
+      "suggestion": "只去掉“显著”，保留数值。"
+    }
+  ]
+}

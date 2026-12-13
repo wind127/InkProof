@@ -1,0 +1,616 @@
+
+'use strict';
+
+// All manuscript text and AI output pass through esc before entering a template.
+const $ = selector => document.querySelector(selector);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
+  ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[char]);
+
+const paths = {
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
+  left: 'm15 6-6 6 6 6',
+  right: 'm9 6 6 6-6 6',
+  down: 'm6 9 6 6 6-6',
+  up: 'm6 15 6-6 6 6',
+  close: 'M6 6l12 12M6 18 18 6',
+  tick: 'm4 12 5 5L20 6',
+  check: 'm2 12 5 5L18 6m-6 10 1 1 9-10',
+  note: 'M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4M13 20h8',
+  time: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
+  export: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  terminal: 'M3 5h18v14H3zM7 9l3 3-3 3m6 0h4',
+  copy: 'M8 8h12v13H8zM15 4V3H3v12h1',
+  refresh: 'M20 10A8 8 0 0 0 6 7L3 10m0-6v6h6m-5 4a8 8 0 0 0 14 3l3-3m0 6v-6h-6',
+  lock: 'M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3m-4 5v1',
+  file: 'M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4',
+  book: 'M12 6C9 4 6 4 2 5v14q6-2 10 1 4-3 10-1V5c-4-1-7-1-10 1v14',
+  pin: 'M6 3h12v18l-6-4-6 4z',
+  warn: 'M12 3 2 20h20ZM12 9v4m0 3v.25',
+  undo: 'M9 5 3 11l6 6M3 11h11q7 0 7 8',
+  stats: 'M3 20h18M6 16V9m6 7V4m6 12v-5',
+  message: 'M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 13h5',
+  play: 'M6 3v18l14-9Z',
+};
+const icon = key => `<svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="${paths[key]}"/></svg>`;
+const button = (action, label, cls = '', disabled = false, title = '') =>
+  `<button type="button" class="${cls}" data-action="${action}"${disabled ? ' disabled' : ''}
+    ${title ? `aria-label="${title}" title="${title}"` : ''}>${label}</button>`;
+
+const sheet = $('#sheet');
+const small = matchMedia('(max-width: 840px)');
+let state, selected, undo, token, toastTimer;
+let chapter = '', filter = '', expanded = false, comparison = 'diff', busy = false;
+const localNotes = new Map();
+
+const labels = {
+  pending: '待决定', later: '稍后看', agree: '已同意', custom: '附条件',
+  reject: '不同意', verify: '待核对', accept: '已接受', return: '已退回', keep: '保留原文',
+};
+const statuses = Object.keys(labels);
+const isExtra = row => Object.hasOwn(row, 'dismissed');
+const status = row => row.draft ? (row.verdict === 'pending' ? 'verify' : row.verdict) : row.decision;
+const awaitsAuthor = row => ['pending', 'verify'].includes(status(row));
+const awaitsAI = row => ['agree', 'custom', 'return'].includes(status(row));
+const current = () => [...state.items, ...state.extras].find(row => row.id === selected);
+const count = key => state.items.filter(row => status(row) === key).length;
+const unexpected = () => state.extras.filter(row => !row.dismissed);
+const section = row => row.location?.replace(/ · 第 \d+ [行段]$/, '') || '未标注章节';
+const queue = () => state.items.filter(row => (!chapter || section(row) === chapter) && (!filter || status(row) === filter));
+
+function flash(message) {
+  const el = $('#toast');
+  clearTimeout(toastTimer);
+  el.textContent = message;
+  toastTimer = setTimeout(() => { el.textContent = ''; }, 3200);
+}
+
+async function request(path, data) {
+  const response = await fetch('/api/' + path, {
+    method: data ? 'POST' : 'GET', cache: 'no-store', redirect: 'error',
+    headers: {Authorization: 'Bearer ' + token, ...(data ? {'Content-Type': 'application/json'} : {})},
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(detail.error || `请求失败（${response.status}）`), {status: response.status});
+  }
+  return response;
+}
+
+function login(error = '') {
+  state = null;
+  localNotes.clear();
+  sheet.close();
+  $('#workspace').hidden = true;
+  $('#tools').textContent = $('#document').textContent = '';
+  $('#welcome').hidden = false;
+  $('#welcome').innerHTML = `<form id="login">
+    <h1>打开评审</h1><p>粘贴电脑上 InkProof 显示的完整链接或访问令牌。</p>
+    <label for="token">链接或令牌</label>
+    <input id="token" type="password" autocomplete="off" required autofocus>
+    <p role="alert" class="error">${esc(error)}</p>
+    <button type="submit" class="primary">连接到电脑</button></form>`;
+}
+
+function showError(error) {
+  const message = error.status ? error.message : '无法连接到电脑，请检查网络和 InkProof 服务。';
+  if (!state || error.status === 401 || error.status === 403) {
+    login(message);
+    return;
+  }
+  if (!sheet.open) openSheet('未能完成操作', '', 'failure');
+  $('#error').innerHTML = esc(message) + (error.status === 409
+    ? `${$('#input') ? '<p>在这里刷新可暂存尚未提交的文字。请重新核对后再提交。</p>' : ''}<div>${button('refresh', icon('refresh') + '刷新', 'outline')}</div>`
+    : '');
+}
+
+async function perform(task) {
+  if (busy) return;
+  busy = true;
+  document.body.setAttribute('aria-busy', 'true');
+  try {
+    await task();
+  } catch (error) {
+    console.error(error);
+    showError(error);
+  } finally {
+    busy = false;
+    document.body.removeAttribute('aria-busy');
+  }
+}
+
+function firstTask() {
+  return state.items.find(awaitsAuthor)?.id ?? unexpected()[0]?.id ?? null;
+}
+
+async function refresh() {
+  const previous = state?.version;
+  const old = state && current();
+  state = await (await request('state')).json();
+  try { sessionStorage.setItem('inkproof.token', token); } catch { /* session only */ }
+  sheet.close();
+  $('#workspace').hidden = false;
+  $('#welcome').hidden = true;
+  $('#welcome').textContent = '';
+  if (previous !== state.version) undo = null;
+  let next = selected;
+  if (!current() || !old || (awaitsAI(old) && !current().draft)) next = firstTask();
+  if (!queue().some(row => row.id === next)) chapter = filter = '';
+  if (!state.items.length && !state.extras.length) next = null;
+  navigate(next);
+  if (previous != null) flash(previous === state.version ? '已是最新内容' : '已更新评审内容');
+}
+
+// Move only within the chosen subset. A filtered list can shrink after a decision.
+function afterDecision(previousQueue, id) {
+  const index = previousQueue.findIndex(row => row.id === id);
+  const order = [...previousQueue.slice(index + 1), ...previousQueue.slice(0, index)];
+  const available = new Set(queue().filter(row => awaitsAuthor(row) || filter === 'later').map(row => row.id));
+  const next = order.find(row => available.has(row.id));
+  return next?.id ?? unexpected()[0]?.id ?? null;
+}
+
+async function act(data, mode = 'advance') {
+  const row = current();
+  const previousQueue = queue();
+  const previousStatus = row && !isExtra(row) && status(row);
+  state = await (await request('action', {version: state.version, ...data})).json();
+  sheet.close();
+  undo = null;
+  let next;
+  if (mode === 'undo') {
+    chapter = filter = '';
+    next = data.id;
+    flash('已撤销');
+  } else if (data.action === 'simulate') {
+    chapter = filter = '';
+    next = state.items.find(item => status(item) === 'verify')?.id ?? firstTask();
+    flash('示例试改已生成，请逐条核对');
+  } else if (mode === 'stay') {
+    if (!queue().some(item => item.id === data.id)) filter = chapter = '';
+    next = data.id;
+  } else {
+    if (data.action === 'decide' && !row.draft) {
+      undo = {label: labels[data.decision], data: {action: 'decide', id: row.id, decision: row.decision, note: row.note}};
+    }
+    if (data.action === 'verify' && previousStatus === 'verify') {
+      undo = {label: labels[data.verdict], data: {action: 'verify', id: row.id, verdict: 'pending', feedback: ''}};
+    }
+    next = afterDecision(previousQueue, data.id);
+    if (data.action === 'dismiss') flash('计划外改动已排除');
+  }
+  if (data.id != null) localNotes.delete(data.id);
+  navigate(next);
+}
+
+function navigation(rows, row) {
+  const isIssue = row && !isExtra(row);
+  const index = row ? rows.findIndex(entry => entry.id === row.id) : -1;
+  const label = !row ? '本轮进度' : (isIssue ? '评审意见' : '计划外改动');
+  const steps = row ? `<span class="steps"><b>${index + 1}</b> / ${rows.length}</span>` : '';
+  const bars = isIssue && rows.length <= 60 ? rows.map((entry, i) =>
+    `<i class="${index === i ? 'now' : !awaitsAuthor(entry) && status(entry) !== 'later' ? 'done' : ''}"></i>`).join('') : '';
+  $('#navigation').innerHTML = `<div class="measure nav-row">
+    ${button('queue', icon('list') + (filter || chapter ? '筛选结果' : '全部意见'), 'link mobile')}
+    <div class="position"><span class="${row ? 'desktop' : ''}">${label}</span>${steps}</div>
+    <div class="arrows">${row
+      ? button('prev', icon('left'), 'bare', index <= 0, '上一条') +
+        button('next', icon('right'), 'bare', index >= rows.length - 1, '下一条')
+      : button('all', '浏览意见' + icon('right'), 'link', !state.items.length)}</div>
+    </div>${bars ? `<div class="track" aria-hidden="true">${bars}</div>` : ''}`;
+}
+
+function header() {
+  $('#document').innerHTML = `${icon('file')}<span title="${esc(state.name)}">${esc(state.name)}</span>${state.demo ? '<strong>示例</strong>' : ''}`;
+  $('#tools').innerHTML = button('refresh', icon('refresh'), 'bare', false, '刷新') +
+    (state.demo ? button('codex', icon('play') + '<span>模拟试改</span>', 'outline', false, '模拟试改')
+      : button('codex', icon('terminal') + '<span>Codex</span>', 'outline', false, '交给 Codex')) +
+    button('export', icon('export') + '<span>导出</span>', 'primary', false, '导出');
+}
+
+function pick(key, label, options, value) {
+  return `<label class="pick"><select aria-label="${label}" data-pick="${key}">
+    <option value="">${label}</option>${options.map(([k, name]) =>
+    `<option value="${esc(k)}"${k === value ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>${icon('down')}</label>`;
+}
+
+function queueBody(mobile = false) {
+  const locations = [...new Set(state.items.map(section))].map(loc => [loc, loc]);
+  const states = statuses.filter(key => count(key)).map(key => [key, labels[key] + ' (' + count(key) + ')']);
+  if (filter && !states.some(([key]) => key === filter)) states.push([filter, labels[filter] + ' (0)']);
+  const rows = queue();
+  const line = row => {
+    const extra = isExtra(row);
+    const key = extra ? (row.dismissed ? 'keep' : 'warn') : status(row);
+    const label = extra ? (row.dismissed ? '已排除' : '待核对') : labels[key];
+    const title = extra ? row.reason || '计划外改动' : row.title;
+    return `<button class="queue-item" data-action="open" data-id="${esc(row.id)}"
+      aria-current="${selected === row.id}">
+      <span class="queue-top"><span>${esc(extra ? row.id + ' · ' + row.location : section(row))}</span>
+      <span class="status ${key}">${label}</span></span>
+      <span class="queue-title">${esc(title)}</span></button>`;
+  };
+  return `<div class="queue-heading">
+    ${mobile ? '' : `<h2>评审意见 <small>${state.items.length}</small></h2>`}
+    ${button('overview', icon('stats') + '本轮进度', 'link')}</div>
+    ${mobile ? `<div class="file-name">${esc(state.name)}</div>` : ''}
+    <div class="filters">${pick('chapter', '全部章节', locations, chapter)}${pick('status', '全部状态', states, filter)}</div>
+    <div class="queue-scroll">
+      ${rows.map(line).join('') || `<div class="empty">没有符合条件的意见${button('all', '清除筛选', 'link')}</div>`}
+      ${state.extras.length ? `<h3 class="extra-head">${icon('warn')}计划外改动 <small>${state.extras.length}</small></h3>${state.extras.map(line).join('')}` : ''}
+    </div>`;
+}
+
+
+function extraAlert(row) {
+  const n = unexpected().length;
+  return n && (!row || !isExtra(row)) ? button('extra',
+    icon('warn') + `计划外改动 ${n} 处<span>不会导出</span>` + icon('right'), 'notice') : '';
+}
+
+function excerpt(row) {
+  const draft = row.draft;
+  const hasContext = row.left || row.right;
+  const left = row.left || '', right = row.right || '';
+  // Keep the immediate sentence visible for short, phrase-level review anchors.
+  const nearLeft = Array.from(left.split('\n').pop()).slice(-38).join('');
+  const nearRight = Array.from(right.split('\n')[0]).slice(0, 38).join('');
+  const prefix = expanded ? left : (left.length > nearLeft.length && nearLeft ? '…' : '') + nearLeft;
+  const suffix = expanded ? right : nearRight + (right.length > nearRight.length && nearRight ? '…' : '');
+  const compare = draft ? `<div class="switch" aria-label="显示方式" role="group">
+    ${[['diff', '显示增删'], ['before', '原文'], ['after', '改后']].map(([value, name]) =>
+    `<button type="button" data-action="compare" data-view="${value}" aria-pressed="${comparison === value}">${name}</button>`).join('')}</div>`
+    : `<h2>${icon('book')}论文原文</h2>`;
+  const toggle = hasContext ? button('context', (expanded ? '收起上下文' : '展开上下文') + icon(expanded ? 'up' : 'down'), 'link') : '';
+  let content = `<mark>${esc(row.before)}</mark>`;
+  if (draft) {
+    if (comparison === 'before') content = esc(row.before);
+    if (comparison === 'after') content = esc(draft.after) || '<em>该处已删除</em>';
+    if (comparison === 'diff') {
+      content = draft.diff.map(([tag, text]) => tag === 'delete' ? `<del>${esc(text)}</del>` :
+        tag === 'insert' ? `<ins>${esc(text)}</ins>` : esc(text)).join('');
+    }
+  }
+  return `<section class="excerpt">
+    <div class="excerpt-head">${compare}${toggle}</div>
+    <blockquote><span>${esc(prefix)}</span>${content}<span>${esc(suffix)}</span></blockquote>
+    ${draft && comparison === 'diff' ? '<div class="legend"><del>删除</del><ins>新增</ins></div>' : ''}
+  </section>`;
+}
+
+function note(heading, text, symbol, cls = '') {
+  return text ? `<section class="note ${cls}"><h2>${icon(symbol)}${heading}</h2><p>${esc(text)}</p></section>` : '';
+}
+
+function issue(row) {
+  const severity = {critical: '关键问题', major: '重要', minor: '一般'};
+  const s = status(row);
+  const reasoning = note('评审理由', row.reason, 'message') + note('修改建议', row.suggestion, 'note');
+  const details = row.draft
+    ? note('我的要求', row.note || row.suggestion, 'pin', 'mine') + excerpt(row) +
+      note('试改说明', row.draft.comment, 'message') +
+      note('退回理由', row.feedback, 'undo') +
+      `<details><summary>原评审意见</summary>${reasoning}${button('reset', '重新决定是否试改', 'link')}</details>`
+    : excerpt(row) + reasoning + note(s === 'reject' ? '不同意的理由' : '我的要求', row.note, 'pin', 'mine');
+  return `<div class="meta"><span class="place">${icon('pin')}${esc(row.location)}</span>
+    <span class="status ${s}">${labels[s]}</span></div>
+    <h1 tabindex="-1">${esc(row.title)}</h1>
+    <div class="identifier"><span class="level ${row.severity}"><i></i>${severity[row.severity]}</span>${esc(row.id)}</div>
+    ${details}`;
+}
+
+function extra(row) {
+  // Unplanned edits have no trusted anchor. Show both full texts and mark
+  // the part between their common prefix and suffix without splitting Unicode pairs.
+  const before = Array.from(row.before);
+  const after = Array.from(row.after);
+  const max = Math.min(before.length, after.length);
+  let start = 0, end = 0;
+  while (start < max && before[start] === after[start]) start++;
+  while (end < max - start && before.at(-1-end) === after.at(-1-end)) end++;
+  const highlight = (text, tag) => {
+    const stop = text.length - end;
+    const change = esc(text.slice(start, stop).join(''));
+    return esc(text.slice(0, start).join('')) +
+      (change ? `<${tag}>${change}</${tag}>` : '') + esc(text.slice(stop).join(''));
+  };
+  return `<div class="meta"><span class="place">${icon('pin')}${esc(row.location)}</span>
+      <span class="status ${row.dismissed ? 'keep' : 'warn'}">${row.dismissed ? '已排除' : '待核对'}</span></div>
+    <h1 tabindex="-1">计划外改动</h1><p>${esc(row.reason)}</p>
+    <section class="excerpt"><h2>论文原文</h2><blockquote>${highlight(before, 'del') || '<em>空</em>'}</blockquote>
+    <h2>提议改为</h2><blockquote>${highlight(after, 'ins') || '<em>删除这段文字</em>'}</blockquote></section>
+    <p>这处改动不在你同意的试改范围内，已从修订稿中排除。</p>`;
+}
+
+function nextAction() {
+  return state.demo
+    ? button('simulate', icon('play') + '模拟生成试改', 'primary')
+    : button('codex', icon('terminal') + '复制给 Codex 的指令', 'primary');
+}
+
+function overview() {
+  if (!state.items.length) {
+    return `<h1 tabindex="-1">准备评审</h1><p>在论文工作目录打开 Codex，粘贴下方指令。评审完成后，回到这里刷新查看意见。</p>
+      <div class="summary-actions">${button('codex', icon('terminal') + '获取评审指令', 'primary')}
+      ${button('refresh', icon('refresh') + '刷新', 'outline')}</div>`;
+  }
+  const drafts = state.items.filter(awaitsAI).length;
+  const todo = state.items.filter(awaitsAuthor).length;
+  const kept = count('accept');
+  const stats = statuses.filter(count).map(key =>
+    `<button type="button" data-action="filter" data-key="${key}"><span class="status ${key}">${labels[key]}</span>
+      <b>${count(key)}</b>${icon('right')}</button>`).join('');
+  const heading = todo ? '本轮进度' : drafts ? '可以试改了' : kept ? '已核对试改' : '本轮进度';
+  const description = drafts
+    ? (state.demo
+      ? `有 ${drafts} 条意见等待试改。演示使用预设改文，请对照你的要求核对。`
+      : `有 ${drafts} 条意见等待试改。把指令交给 Codex，完成后刷新这里。`)
+    : todo ? `还有 ${todo} 条意见等你处理。`
+    : kept ? `已接受 ${kept} 条试改。导出时只合并这些改动，原稿保持不变。`
+    : '尚无已接受的试改。你可以重新决定，或导出本轮评审记录。';
+  return `<h1 tabindex="-1">${heading}</h1><p>${description}</p>
+    <div class="summary-actions">${todo ? button('resume', '继续处理' + icon('right'), 'primary') : ''}
+    ${drafts ? nextAction() : ''}
+    ${kept && !drafts ? button('export', icon('export') + '导出修订稿', 'primary') : ''}</div>
+    <h2>全部意见 <small>${state.items.length}</small></h2><div class="stats">${stats}</div>
+    ${state.extras.length ? button('extras', icon('warn') + `计划外改动 ${state.extras.length} 处` + icon('right'), 'link') : ''}
+    ${state.demo && !drafts && count('return') === 0 && !kept && !todo ? '<p class="hint">如需体验示例试改，请至少同意一条意见。</p>' : ''}`;
+}
+
+function controls(row) {
+  let actions = '', layout = '';
+  const overviewButton = button('overview', icon('stats') + '本轮进度', 'outline');
+  if (row && isExtra(row)) {
+    actions = !row.dismissed ? button('dismiss', icon('tick') + '确认排除', 'primary') : overviewButton;
+  } else if (row) {
+    const s = status(row);
+    if (['pending', 'later'].includes(s)) {
+      layout = 'decision';
+      actions = button('agree', icon('tick') + '同意试改', 'primary') +
+        button('custom', icon('note') + '附条件试改', 'secondary') +
+        button('reject', icon('close') + '不同意', 'outline') +
+        (s === 'pending' ? button('later', icon('time') + '稍后看', 'outline') : button('reset', '恢复待决定', 'outline'));
+    } else if (s === 'verify') {
+      layout = 'verification';
+      actions = button('accept', icon('check') + '接受试改', 'primary') +
+        button('return', icon('undo') + '退回重改', 'secondary') + button('keep', '保留原文', 'outline');
+    } else {
+      const next = s === 'reject' ? button('explain', icon('note') + (row.note ? '修改理由' : '补充理由'), 'secondary') : overviewButton;
+      actions = (awaitsAI(row) ? nextAction() : next) +
+        (row.draft ? button('recheck', '重新核对', 'outline') : button('reset', '重新决定', 'outline'));
+    }
+  }
+  const previous = undo
+    ? `<div class="undo"><span title="${esc(undo.data.id)}">${esc(undo.data.id)}</span> · ${undo.label}${button('undo', icon('undo') + '撤销', 'link')}</div>`
+    : `<span class="safe">${icon('lock')}原稿保持不变</span>`;
+  const progress = `<span class="progress">待决定 ${count('pending')}<i></i>待核对 ${count('verify')}<i></i>已接受 ${count('accept')}</span>`;
+  return `<div class="measure"><div class="audit">${previous}${button('overview', progress + icon('right'), 'link')}</div>
+    ${actions ? `<div class="actions ${layout}">${actions}</div>` : ''}</div>`;
+}
+
+function render() {
+  const row = current();
+  header();
+  $('#queue').innerHTML = small.matches ? '' : queueBody();
+  navigation(row && isExtra(row) ? state.extras : queue(), row);
+  $('#notice').innerHTML = extraAlert(row);
+  $('#reading').innerHTML = row ? (isExtra(row) ? extra(row) : issue(row)) : overview();
+  $('#controls').innerHTML = controls(row);
+  $('#queue [aria-current="true"]')?.scrollIntoView({block: 'nearest'});
+}
+
+function navigate(id) {
+  sheet.close();
+  selected = id;
+  comparison = 'diff';
+  expanded = false;
+  render();
+  $('#scroll').scrollTop = 0;
+  if (matchMedia('(max-height: 440px)').matches) window.scrollTo(0, 0);
+  $('#reading h1')?.focus({preventScroll: true});
+}
+
+
+function openSheet(title, body, type) {
+  sheet.dataset.type = type;
+  sheet.innerHTML = `<div class="sheet-head"><h2 id="sheet-title">${title}</h2>
+    ${button('close', icon('close'), 'bare', false, '关闭')}</div>
+    <div class="sheet-body">${body}</div><div id="error" class="error" role="alert"></div>`;
+  if (!sheet.open) sheet.showModal();
+  sheet.scrollTop = 0;
+}
+
+function queueSheet() {
+  openSheet('评审意见', queueBody(true), 'queue');
+  $('#sheet [aria-current="true"]')?.scrollIntoView({block: 'nearest'});
+}
+
+function edit(type, row) {
+  const custom = type === 'custom';
+  const explain = type === 'explain';
+  const title = custom ? '我的修改要求' : explain ? '不同意的理由' : '退回理由';
+  const value = localNotes.get(row.id)?.[type] ?? (type === 'return' ? row.feedback : row.note);
+  const hint = custom ? '哪些可以改？哪些内容必须保留？' : explain ? '为什么保留原文？' : '还有哪里需要修改？';
+  openSheet(custom ? '附条件试改' : explain ? '补充理由' : '退回重改',
+    `<p class="subject">${esc(row.title)}</p>
+    <label for="input">${title}${custom ? '' : '（选填）'}</label>
+    <textarea id="input" rows="4" maxlength="2000" placeholder="${hint}">${esc(value)}</textarea>
+    <div class="sheet-actions">${button('close', '取消', 'outline')}
+    ${button('save', custom ? '确认试改' : explain ? '保存理由' : '确认退回', 'primary')}</div>`, type);
+  $('#input').focus();
+}
+
+function codex() {
+  if (state.demo) {
+    const n = state.items.filter(awaitsAI).length;
+    return openSheet('模拟试改', n
+      ? `<p>将为 ${n} 条意见生成预设试改，不会调用 AI。请对照自己的要求逐条核对。</p>${nextAction()}`
+      : '<p>当前没有等待试改的意见。请先同意至少一条试改，或退回已有试改。</p>', 'demo');
+  }
+  const canCopy = !state.items.length || state.items.some(awaitsAI);
+  openSheet('交给 Codex', `<p>${canCopy
+    ? '复制这段指令，发给电脑上当前论文工作目录中的 Codex。完成后刷新评审。'
+    : esc(state.prompt)}</p>
+    ${canCopy ? `<textarea id="prompt" aria-label="Codex 指令" readonly rows="8">${esc(state.prompt)}</textarea>` : ''}
+    <div class="sheet-actions">${button('refresh', icon('refresh') + '刷新', 'outline')}
+      ${canCopy ? button('copy', icon('copy') + '复制指令', 'primary') : ''}</div>`, 'codex');
+}
+
+async function copy() {
+  const field = $('#prompt');
+  try {
+    await navigator.clipboard.writeText(field.value);
+  } catch {
+    field.focus();
+    field.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { /* manual copy */ }
+    if (!copied) {
+      $('#error').textContent = '浏览器未允许自动复制，请长按选中的文字复制。';
+      return;
+    }
+  }
+  sheet.close();
+  flash('指令已复制，完成后请刷新');
+}
+
+function exportSheet() {
+  const n = count('accept');
+  openSheet('导出', `<p>仅将你已接受的 <strong>${n}</strong> 条试改写入副本，保留原稿。${state.extras.length ? '计划外改动不导出。' : ''}</p>
+    <p class="subject">${n ? esc(state.exportName) : '请先接受至少一条试改。'}</p>
+    <div class="sheet-actions">${button('report', icon('file') + '下载评审记录', 'outline')}
+    ${button('download', icon('export') + '下载修订稿', 'primary', !n)}</div>`, 'export');
+}
+
+async function download(report) {
+  const file = await request((report ? 'report' : 'export') + '?version=' + state.version);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await file.blob());
+  link.download = report ? state.name.replace(/\.[^./]+$/, '') + '-review.md' : state.exportName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  sheet.close();
+}
+
+function handle(action, el) {
+  const row = current();
+  const rows = row && isExtra(row) ? state.extras : queue();
+  const decide = (decision, note = '', mode) => act({action: 'decide', id: row.id, decision, note}, mode);
+  const verify = (verdict, feedback = '', mode) => act({action: 'verify', id: row.id, verdict, feedback}, mode);
+  switch (action) {
+    case 'close': return sheet.close();
+    case 'refresh': return refresh();
+    case 'queue': return queueSheet();
+    case 'open': return navigate(el.dataset.id);
+    case 'prev':
+    case 'next': return navigate(rows[rows.indexOf(row) + (action === 'next' ? 1 : -1)].id);
+    case 'overview': return navigate(null);
+    case 'resume':
+    case 'all':
+    case 'filter':
+      filter = el.dataset.key || '';
+      chapter = '';
+      return navigate(action === 'resume' ? firstTask() : queue()[0]?.id);
+    case 'extra': return navigate(unexpected()[0].id);
+    case 'extras': return navigate(state.extras[0].id);
+    case 'context':
+    case 'compare': {
+      if (action === 'context') expanded = !expanded;
+      else comparison = el.dataset.view;
+      $('#reading .excerpt').outerHTML = excerpt(row);
+      const focus = action === 'context' ? '[data-action=context]' : `[data-view="${comparison}"]`;
+      $(focus)?.focus({preventScroll: true});
+      return;
+    }
+    case 'custom':
+    case 'explain':
+    case 'return': return edit(action, row);
+    case 'save': {
+      const value = $('#input').value.trim();
+      if (sheet.dataset.type === 'return') return verify('return', value);
+      if (sheet.dataset.type === 'explain') return decide('reject', value, 'stay');
+      if (value) return decide('custom', value);
+      $('#error').textContent = '请写下你的修改要求。';
+      $('#input').focus();
+      return;
+    }
+    case 'agree':
+    case 'reject':
+    case 'later': return decide(action);
+    case 'accept':
+    case 'keep': return verify(action);
+    case 'dismiss': return act({action: 'dismiss', id: row.id});
+    case 'undo': return act(undo.data, 'undo');
+    case 'reset':
+      if (!row.draft) return decide('pending', '', 'stay');
+      return openSheet('重新决定', `<p>重新决定将清除这条意见的试改和核对结果。原稿保持不变。</p>
+        <div class="sheet-actions">${button('close', '取消', 'outline')}${button('clear', '重新决定', 'primary')}</div>`, 'reset');
+    case 'clear': return decide('pending', '', 'stay');
+    case 'recheck': return verify('pending', '', 'stay');
+    case 'simulate': return act({action: 'simulate'});
+    case 'codex': return codex();
+    case 'copy': return copy();
+    case 'export': return exportSheet();
+    case 'report':
+    case 'download': return download(action === 'report');
+  }
+}
+
+document.addEventListener('click', event => {
+  const el = event.target.closest('[data-action]');
+  if (el && !el.disabled) perform(() => handle(el.dataset.action, el));
+});
+
+document.addEventListener('input', event => {
+  if (event.target.id === 'input') {
+    const text = localNotes.get(selected) || {};
+    text[sheet.dataset.type] = event.target.value;
+    localNotes.set(selected, text);
+  }
+});
+
+document.addEventListener('change', event => {
+  const field = event.target.dataset.pick;
+  if (!field || busy) return;
+  if (field === 'chapter') chapter = event.target.value;
+  else filter = event.target.value;
+  const rows = queue();
+  selected = rows.find(row => row.id === selected)?.id ?? rows[0]?.id ?? null;
+  expanded = false;
+  comparison = 'diff';
+  render();
+  $('#scroll').scrollTop = 0;
+  if (sheet.open) queueSheet();
+  $(`${sheet.open ? '#sheet' : '#queue'} [data-pick="${field}"]`)?.focus();
+});
+
+document.addEventListener('keydown', event => {
+  if (!state || busy || sheet.open || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,textarea,input')) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    $(event.key === 'ArrowLeft' ? '[data-action=prev]' : '[data-action=next]')?.click();
+  }
+});
+
+small.addEventListener('change', () => {
+  if (sheet.open && sheet.dataset.type === 'queue') sheet.close();
+  if (state) $('#queue').innerHTML = small.matches ? '' : queueBody();
+});
+
+document.addEventListener('submit', event => {
+  event.preventDefault();
+  const text = $('#token').value.trim();
+  token = text.includes('#') ? new URLSearchParams(text.split('#')[1]).get('token') : text;
+  if (!token || !/^[A-Za-z0-9_-]+$/.test(token)) return login('请检查链接或令牌是否完整。');
+  perform(refresh);
+});
+
+token = new URLSearchParams(location.hash.slice(1)).get('token');
+if (location.hash) history.replaceState(null, '', location.pathname);
+if (!token) {
+  try { token = sessionStorage.getItem('inkproof.token'); } catch { /* manual entry */ }
+}
+if (token && /^[A-Za-z0-9_-]+$/.test(token)) perform(refresh);
+else login();

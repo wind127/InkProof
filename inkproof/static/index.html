@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <title>改稿笺 InkProof</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header id="masthead">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <path d="M4 3h18l10 10v16a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Z" fill="currentColor"/>
+        <path d="M21 3v8a3 3 0 0 0 3 3h8Z" fill="#98d6c3"/>
+        <path d="M10 13h6M10 18h14M10 23h4" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+        <path d="m14 27 4-6 4 6" fill="none" stroke="#ffe378" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>改稿笺</span><b>InkProof</b>
+    </div>
+    <div id="document"></div>
+    <div id="tools"></div>
+  </header>
+  <div id="workspace" hidden>
+    <aside id="queue" aria-label="评审队列"></aside>
+    <main>
+      <nav id="navigation" aria-label="浏览意见"></nav>
+      <div id="scroll" tabindex="-1">
+        <div id="notice"></div>
+        <article id="reading"></article>
+      </div>
+      <footer id="controls"></footer>
+    </main>
+  </div>
+  <div id="welcome">
+    <noscript>请在浏览器中启用 JavaScript 后重新打开改稿笺。</noscript>
+  </div>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

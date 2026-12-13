@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "changes": [
+    {
+      "id": "R1",
+      "block": "P2",
+      "before": "显著提升至",
+      "after": "提升至",
+      "comment": "删除了没有检验依据的“显著”。"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inkproof-thesis"
+version = "0.1.0"
+description = "Review a thesis with your AI assistant and sign off on each change from your phone."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = ["lxml>=5,<7", "segno>=1.6,<2"]
+
+[project.scripts]
+inkproof = "inkproof.cli:main"
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10", "python-docx>=1.1,<2", "ruff>=0.9,<1"]
+browser = ["playwright>=1.53,<2"]
+
+[tool.setuptools]
+packages = ["inkproof"]
+
+[tool.setuptools.package-data]
+inkproof = ["static/*"]
+
+[tool.ruff]
+line-length = 105
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

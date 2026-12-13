@@ -1,0 +1,133 @@
+"""Command-line exchange protocol used by the author and their coding assistant."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+from . import engine
+from .demo import demo
+from .server import serve
+from .store import Workspace, read_source
+
+
+def _packet(path):
+    raw = sys.stdin.buffer.read(8_388_609) if path == "-" else read_source(Path(path))
+    if len(raw) > 8_388_608:
+        raise ValueError("一次最多导入 8 MiB，请分批提交")
+
+    def unique(items):
+        obj = dict(items)
+        if len(obj) != len(items):
+            raise ValueError("JSON 对象包含重复字段")
+        return obj
+
+    packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+    if not isinstance(packet, dict):
+        raise ValueError("请输入一个 JSON 对象")
+    return packet
+
+
+def parser():
+    cli = argparse.ArgumentParser(prog="inkproof", description="改稿笺 · 在手机上审阅论文与逐条验收试改")
+    cli.add_argument("-w", "--workspace", help="工作区目录，常规默认 .inkproof，演示默认 .inkproof-demo")
+    cli.add_argument("--round", help="校验评审轮次，防止用错工作区")
+    sub = cli.add_subparsers(dest="cmd", required=True)
+    init = sub.add_parser("init", help="从 DOCX、Markdown 或 LaTeX 建立一轮评审")
+    init.add_argument("source", type=Path)
+    init.add_argument("--reviews", help="可选的首批 JSON 意见，version 应为 1")
+    for command, title in [("demo", "启动独立演示"), ("serve", "打开已有工作区")]:
+        web = sub.add_parser(command, help=title)
+        web.add_argument("--port", type=int, default=8787)
+        group = web.add_mutually_exclusive_group()
+        group.add_argument("--lan", action="store_true", help="允许可信局域网内的手机访问")
+        group.add_argument("--host", default="127.0.0.1", help="指定本机监听地址")
+        web.add_argument("--qr", action="store_true", help="在终端显示访问二维码")
+    ctx = sub.add_parser("context", help="将待试改任务输出为 JSON")
+    ctx.add_argument("--full", action="store_true", help="同时输出原稿各段（未导入评审时默认开启）")
+    for cmd, title in [("reviews", "追加评审意见"), ("propose", "导入 AI 的试改候选")]:
+        sub.add_parser(cmd, help=title).add_argument("file", help="JSON 文件路径，- 表示标准输入")
+    sub.add_parser("status", help="查看评审状态 JSON")
+    sub.add_parser("prompt", help="打印下一步可交给 Codex 的指令")
+    sub.add_parser("report", help="输出 Markdown 审阅记录").add_argument("output", nargs="?", type=Path)
+    sub.add_parser("export", help="另存已接受的修改，不覆盖已有文件").add_argument("output", type=Path)
+    return cli
+
+
+def run(args):
+    folder = args.workspace or (".inkproof-demo" if args.cmd == "demo" else ".inkproof")
+    desk = Workspace(folder, args.round)
+    cmd = args.cmd
+    if cmd == "init":
+        source = args.source
+        data = read_source(source)
+        reviews = []
+        if args.reviews:
+            packet = _packet(args.reviews)
+            if (
+                type(packet.get("version")) is not int
+                or packet["version"] != 1
+                or "reviews" not in packet
+            ):
+                raise ValueError("初始意见须包含 version 1 和 reviews 列表")
+            reviews = packet["reviews"]
+        state = engine.create(source.name, data, reviews)
+        desk.init(state, data, source)
+        print(f"已建立工作区 {folder}，导入 {len(reviews)} 条意见。")
+        return
+    if cmd in ("demo", "serve"):
+        if cmd == "demo":
+            if not desk.file.exists():
+                desk.init(*demo())
+            if not desk.read()[0]["demo"]:
+                raise ValueError("演示不能使用真实论文的工作区")
+        if not 0 <= args.port <= 65535:
+            raise ValueError("端口须为 0 到 65535")
+        serve(desk, "0.0.0.0" if args.lan else args.host, args.port, args.qr)
+        return
+    if cmd in ("reviews", "propose"):
+        packet = _packet(args.file)
+        old, _ = desk.read()
+        if old["demo"]:
+            raise ValueError("演示工作区只支持预置试改")
+        state = desk.update(engine.add_reviews if cmd == "reviews" else engine.propose, packet)
+        rejected = len(state["extras"]) - len(old["extras"])
+        print(f"v{state['version']} · 共 {len(state['items'])} 条意见 · 本次隔离 {rejected} 处")
+        for item in state["extras"][len(old["extras"]) :]:
+            print(item["id"], item["reason"])
+        return
+    state, data = desk.read()
+    if cmd in ("context", "status"):
+        obj = engine.context(state, data, args.full) if cmd == "context" else desk.present(state)
+        print(json.dumps(obj, ensure_ascii=False, indent=2))
+    elif cmd == "prompt":
+        print(desk.present(state)["prompt"])
+    elif cmd in ("report", "export"):
+        if cmd == "report" and not args.output:
+            print(engine.report(state))
+            return
+        if cmd == "export" and args.output.suffix.lower() != Path(state["name"]).suffix.lower():
+            raise ValueError("请使用与原稿一致的文件扩展名")
+        if cmd == "report" and args.output.suffix.lower() != ".md":
+            raise ValueError("记录请使用 .md 扩展名")
+        result = engine.export(state, data) if cmd == "export" else engine.report(state).encode()
+        with args.output.open("xb") as dest:
+            dest.write(result)
+        print(f"已另存 {args.output}")
+
+
+def main(argv=None):
+    if os.name == "nt" and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        run(parser().parse_args(argv))
+    except KeyboardInterrupt:
+        return 0
+    except (OSError, ValueError, sqlite3.Error, RecursionError) as exc:
+        print(f"InkProof · {exc}", file=sys.stderr)
+        return 1
+    return 0
