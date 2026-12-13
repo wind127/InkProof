@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -14,6 +15,7 @@ from inkproof import engine
 from inkproof.demo import TEXT, demo
 from inkproof.server import ReviewServer
 from inkproof.store import Workspace
+from inkproof.tls import local_certificate
 
 
 def button(page, action):
@@ -186,6 +188,105 @@ def direct_flow(page, server, screenshots, device):
     assert download.value.path().read_bytes() == "本次实验结果提升。".encode()
 
 
+def pairing_flow(browser, root):
+    """Exercise the real TLS server with two independent, disposable cookie jars."""
+    desk = Workspace(root)
+    desk.init(*demo())
+    cert, key, _ = local_certificate(desk.root, "127.0.0.1")
+    errors = []
+    with ExitStack() as stack:
+        server = stack.enter_context(ReviewServer(desk, port=0, tls=(cert, key)))
+        worker = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+        worker.start()
+        stack.callback(worker.join, 5)
+        stack.callback(server.shutdown)
+
+        # Only these two loopback test contexts accept the ephemeral certificate.
+        def phone():
+            context = browser.new_context(
+                ignore_https_errors=True, viewport={"width": 390, "height": 844}, has_touch=True
+            )
+            stack.callback(context.close)
+            context.set_default_timeout(6000)
+            context.on("weberror", lambda event: errors.append(str(event.error)))
+            return context
+
+        first, second = phone(), phone()
+        home = server.link()
+        invite = home + "pair/" + server.pairing.issue()
+        page = first.new_page()
+        page.goto(home)
+        expect(page.locator("#pair-help")).to_be_visible()
+        expect(page.locator("#token, #reading h1")).to_have_count(0)
+        assert first.request.get(home + "api/state").status == 401
+
+        page.goto(invite)
+        expect(page.locator("#pair-submit")).to_be_in_viewport()
+        expect(page.locator("#pair-form")).to_contain_text("90 天")
+        assert not server.pairing.devices() and not first.cookies(home)
+        page.locator("#device-label").fill("测试手机")
+        page.locator("#pair-submit").click()
+        loaded(page)
+        assert page.url == home
+        (device,) = server.pairing.devices()
+        (cookie,) = first.cookies(home)
+        assert device["label"] == "测试手机"
+        assert device["expires"] - device["created"] == 90 * 24 * 3600
+        assert abs(cookie["expires"] - device["expires"]) < 10
+        assert cookie["name"] == server.cookie and cookie["path"] == "/"
+        assert cookie["secure"] and cookie["httpOnly"]
+        assert not page.evaluate("document.cookie || sessionStorage.getItem('inkproof.token')")
+        page.close()
+
+        # A new tab has no original fragment or tab-scoped storage.
+        page = first.new_page()
+        page.goto(home)
+        loaded(page)
+        expect(page.locator("#reading h1")).to_contain_text("显著提升")
+        other = second.new_page()
+        other.goto(invite)
+        with other.expect_response(home + "api/pair") as replay:
+            other.locator("#pair-submit").click()
+        assert replay.value.status == 401
+        expect(other.locator("#pair-help")).to_contain_text("重新扫码")
+        assert other.url == home and not second.cookies(home)
+        assert second.request.get(home + "api/state").status == 401
+
+        # Scanning a new invitation while paired must leave it available.
+        fresh = home + "pair/" + server.pairing.issue()
+        page.goto(fresh)
+        loaded(page)
+        assert page.url == home and server.pairing.devices() == [device]
+        other.goto(fresh)
+        other.locator("#pair-submit").click()
+        loaded(other)
+
+        # An offline phone keeps the draft, including through a successful
+        # background session check. Revocation clears even an open editor.
+        page.bring_to_front()
+        press(page, "custom")
+        draft = "只删显著，保留具体数值"
+        page.locator("#input").fill(draft)
+        first.set_offline(True)
+        page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+        expect(page.locator("#toast")).to_contain_text("恢复网络")
+        expect(page.locator("#input")).to_have_value(draft)
+        with page.expect_response(home + "api/session") as resumed:
+            first.set_offline(False)
+            page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+        assert resumed.value.json()["authenticated"] is True
+        expect(page.locator("#input")).to_have_value(draft)
+        assert server.pairing.revoke(device["id"])
+        page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+        expect(page.locator("#pair-help")).to_contain_text("重新扫码")
+        expect(page.locator("#token, #reading h1, #input")).to_have_count(0)
+        assert first.request.get(home + "api/state").status == 401
+        other.reload()
+        loaded(other)
+        assert not errors, errors
+        print("PASS pairing (HTTPS, 390x844)")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", help="e.g. msedge or chrome")
@@ -225,6 +326,7 @@ def main():
                     page.context.close()
                     server.shutdown()
                     worker.join(5)
+        pairing_flow(browser, Path(tmp) / "pairing")
         browser.close()
 
 

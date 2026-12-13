@@ -264,6 +264,19 @@ summary { color: var(--pine); font-size: 14px; padding: 6px 0; }
 #login { max-width: 440px; margin: auto; }
 #login p, .sheet-body > p { margin: 12px 0; }
 #login button { width: 100%; }
+.pairing { max-width: 410px; margin: 0 auto; }
+.pairing h1 { font-size: clamp(24px, 5vw, 30px); }
+.pairing p { margin: 12px 0 24px; line-height: 1.8; }
+.pairing button { width: 100%; min-height: 48px; font-size: 16px; }
+.pairing label { font-weight: 600; }
+.pairing label span { color: var(--muted); font-size: 14px; font-weight: 400; }
+.pairing strong { color: var(--pine); white-space: nowrap; }
+.pairing input { margin-bottom: 18px; }
+.pairing .error:empty { display: none; }
+.pair-host, .pair-hint { display: flex; align-items: center; color: var(--pine); font-size: 14px; gap: 7px; }
+.pair-host { margin-bottom: 12px; }
+.pairing .pair-hint { align-items: flex-start; color: var(--muted); margin-top: 20px; }
+.pair-hint .icon { margin-top: 3px; color: var(--pine); }
 dialog {
   width: min(92%, 510px); padding: 0; border: 0; border-radius: 18px; background: var(--paper);
   color: var(--ink); max-height: 90vh; max-height: 90dvh; box-shadow: 0 18px 90px #08292233;

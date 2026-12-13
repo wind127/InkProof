@@ -7,11 +7,13 @@ import json
 import os
 import sqlite3
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from . import engine
 from .demo import demo
-from .server import serve
+from .pairing import ACCESS_DIR, Pairing
+from .server import secure_origin, serve, show_invite
 from .store import Workspace, read_source
 
 
@@ -47,10 +49,20 @@ def parser():
         group.add_argument("--lan", action="store_true", help="允许可信局域网内的手机访问")
         group.add_argument("--host", default="127.0.0.1", help="指定本机监听地址")
         web.add_argument("--qr", action="store_true", help="在终端显示访问二维码")
+        web.add_argument("--pair", action="store_true", help="使用 HTTPS 一次配对，记住当前浏览器 90 天")
+        web.add_argument("--cert", type=Path, help="已有的 HTTPS 证书链 PEM，启用配对模式")
+        web.add_argument("--key", type=Path, help="与 --cert 对应的私钥文件")
         if command == "serve":
             web.add_argument(
                 "--codex", action="store_true", help="允许网页确认后调用本机 Codex CLI 评审和试改"
             )
+    pair = sub.add_parser("pair", help="为运行中的 HTTPS 服务生成新的单次配对链接")
+    pair.add_argument("--host", required=True, help="与 HTTPS 服务相同的地址")
+    pair.add_argument("--port", type=int, default=8787)
+    pair.add_argument("--qr", action="store_true", help="在终端显示配对二维码")
+    sub.add_parser("devices", help="列出工作区已配对的设备和到期时间")
+    revoke = sub.add_parser("revoke", help="撤销设备，立即停止其后续访问")
+    revoke.add_argument("device", help="设备 ID，或 all 撤销所有设备和待用的配对码")
     ctx = sub.add_parser("context", help="将待试改任务输出为 JSON")
     ctx.add_argument("--full", action="store_true", help="同时输出原稿各段（未导入评审时默认开启）")
     for cmd, title in [("reviews", "追加评审意见"), ("propose", "导入 AI 的试改候选")]:
@@ -97,7 +109,35 @@ def run(args):
             args.port,
             args.qr,
             codex=cmd == "serve" and args.codex,
+            pair=args.pair,
+            cert=args.cert,
+            key=args.key,
         )
+        return
+    if cmd in ("pair", "devices", "revoke"):
+        if not desk.file.is_file() or not (desk.root / ACCESS_DIR / "pairing.sqlite3").is_file():
+            raise ValueError("此工作区还没有开启过 HTTPS 配对，请先运行 serve --pair")
+        # Keep revocation available even when the original manuscript is offline.
+        if args.round or cmd == "pair":
+            desk.read()
+        pairing = Pairing(desk.root)
+        if cmd == "pair":
+            if not 1 <= args.port <= 65535:
+                raise ValueError("请使用 HTTPS 服务实际监听的端口")
+            link = secure_origin(args.host, args.port) + "/"
+            print("固定首页", link)
+            show_invite(pairing, link, args.qr)
+        elif cmd == "devices":
+            rows = pairing.devices()
+            if not rows:
+                print("暂无已配对设备")
+            for row in rows:
+                expires = datetime.fromtimestamp(row["expires"]).strftime("%Y-%m-%d %H:%M")
+                print(row["id"], row["label"], "到期时间", expires)
+        elif pairing.revoke(args.device):
+            print("已撤销全部设备及待用配对码" if args.device == "all" else "已撤销设备 " + args.device)
+        else:
+            raise ValueError("没有匹配的设备或配对码")
         return
     if cmd in ("reviews", "propose"):
         packet = _packet(args.file)

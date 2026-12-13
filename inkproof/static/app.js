@@ -39,6 +39,7 @@ const button = (action, label, cls = '', disabled = false, title = '') =>
 const sheet = $('#sheet');
 const small = matchMedia('(max-width: 840px)');
 let state, selected, undo, token, toastTimer;
+let pairing = false, labelDraft, sessionTimer, sessionProbe;
 let chapter = '', filter = '', expanded = false, comparison = 'diff', busy = false;
 let pollTimer, polling = false, checkingStart = false, disconnected = false, conflict = false;
 const direct = () => state?.codex?.enabled && !state.demo;
@@ -69,9 +70,11 @@ function flash(message) {
 }
 
 async function request(path, data, signal) {
+  const headers = data ? {'Content-Type': 'application/json'} : {};
+  if (path !== 'session' && !pairing && token) headers.Authorization = 'Bearer ' + token;
   const response = await fetch('/api/' + path, {
     method: data ? 'POST' : 'GET', cache: 'no-store', redirect: 'error', signal,
-    headers: {Authorization: 'Bearer ' + token, ...(data ? {'Content-Type': 'application/json'} : {})},
+    credentials: 'same-origin', headers,
     body: data ? JSON.stringify(data) : undefined,
   });
   if (!response.ok) {
@@ -81,15 +84,25 @@ async function request(path, data, signal) {
   return response;
 }
 
-function login(error = '') {
+function resetWelcome() {
   state = null;
+  stopSessionCheck();
+  selected = undo = null;
+  chapter = filter = '';
   clearTimeout(pollTimer);
+  clearTimeout(toastTimer);
   checkingStart = disconnected = conflict = false;
   localNotes.clear();
   sheet.close();
   $('#workspace').hidden = true;
-  $('#tools').textContent = $('#document').textContent = '';
+  for (const id of ['tools', 'document', 'queue', 'navigation', 'job-status', 'notice', 'reading', 'controls', 'sheet', 'toast']) {
+    $('#' + id).textContent = '';
+  }
   $('#welcome').hidden = false;
+}
+
+function login(error = '') {
+  resetWelcome();
   $('#welcome').innerHTML = `<form id="login">
     <h1>打开评审</h1><p>粘贴电脑上 InkProof 显示的完整链接或访问令牌。</p>
     <label for="token">链接或令牌</label>
@@ -98,8 +111,99 @@ function login(error = '') {
     <button type="submit" class="primary">连接到电脑</button></form>`;
 }
 
+function pairCode() {
+  return /^\/pair\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
+}
+
+function showPairing() {
+  resetWelcome();
+  const device = small.matches || matchMedia('(pointer: coarse)').matches ? '我的手机' : '我的电脑';
+  $('#welcome').innerHTML = `<form id="pair-form" class="pairing">
+    <div class="pair-host">${icon('lock')}${esc(location.host)}</div>
+    <h1>配对这台设备</h1>
+    <p>配对后，改稿笺会记住这个浏览器 <strong>90 天</strong>。请只在自己的设备上配对。</p>
+    <label for="device-label">设备名称 <span>（可选）</span></label>
+    <input id="device-label" type="text" maxlength="32" autocomplete="off" value="${esc(labelDraft ?? device)}" placeholder="${device}">
+    <p id="pair-error" role="alert" class="error"></p>
+    <button id="pair-submit" type="submit" class="primary">配对并打开</button>
+    <p class="pair-hint">${icon('pin')}<span>配对后请收藏首页，下次用同一浏览器直接打开。想用系统浏览器？请先用它打开本页再配对。</span></p>
+  </form>`;
+}
+
+function scanAgain(message = '') {
+  resetWelcome();
+  labelDraft = undefined;
+  history.replaceState(null, '', '/');
+  $('#welcome').innerHTML = `<form id="pair-help" class="pairing">
+    <h1>扫码配对</h1>
+    ${message ? `<p role="alert" class="error">${esc(message)}</p>` : ''}
+    <p>请扫描电脑上新生成的改稿笺配对码，选择「配对并打开」。</p>
+    <p class="pair-hint">${icon('pin')}<span>已经配对过？请在上次配对的浏览器中打开首页。微信和系统浏览器需要分别配对。</span></p>
+    <button type="submit" class="outline">重新检查配对</button>
+  </form>`;
+}
+
+function retryConnection(message) {
+  resetWelcome();
+  $('#welcome').innerHTML = `<form id="reconnect" class="pairing">
+    <h1>连接到电脑</h1><p role="alert">${esc(message)}</p>
+    <button type="submit" class="primary">重试连接</button></form>`;
+}
+
+async function pairDevice() {
+  const code = pairCode();
+  if (!pairing || !code) return scanAgain();
+  const field = $('#device-label');
+  labelDraft = field.value.trim() || field.placeholder;
+  $('#pair-submit').disabled = true;
+  try {
+    const result = await (await request('pair', {code, label: labelDraft})).json();
+    if (!result.ok) return scanAgain(result.error || '配对码已失效，请重新扫码。');
+  } catch (error) {
+    if (error.status === 400) {
+      $('#pair-error').textContent = error.message;
+      $('#pair-submit').disabled = false;
+      return;
+    }
+    throw error;
+  }
+  history.replaceState(null, '', '/');
+  labelDraft = undefined;
+  await refresh();
+  flash('已配对，请收藏当前首页，下次直接打开');
+}
+
+async function connect() {
+  let session;
+  try {
+    session = await (await request('session')).json();
+  } catch (error) {
+    // Older HTTP servers know only the original fragment-token flow.
+    if (location.protocol === 'http:' && [401, 404].includes(error.status)) session = {pairing: false};
+    else return retryConnection('暂时无法连接电脑，请检查网络和改稿笺服务后重试。');
+  }
+  pairing = session.pairing === true;
+  if (pairing) {
+    token = undefined;
+    if (session.authenticated) {
+      history.replaceState(null, '', '/');
+      return refresh();
+    }
+    return pairCode() ? showPairing() : scanAgain();
+  }
+  if (!token) {
+    try { token = sessionStorage.getItem('inkproof.token'); } catch { /* manual entry */ }
+  }
+  if (token && /^[A-Za-z0-9_-]+$/.test(token)) return refresh();
+  login();
+}
+
 function showError(error) {
   const message = error.status ? error.message : '无法连接到电脑，请检查网络和 InkProof 服务。';
+  if (pairing) {
+    if (error.status === 401 || error.status === 403) return scanAgain(message);
+    if (!state) return retryConnection(message);
+  }
   if (!state || error.status === 401 || error.status === 403) {
     login(message);
     return;
@@ -144,7 +248,9 @@ function loadSession(nextState, background = false) {
   const targets = waiting ? new Set(state.items.filter(awaitsAI).map(row => row.id)) : null;
   state = nextState;
   checkingStart = disconnected = conflict = false;
-  try { sessionStorage.setItem('inkproof.token', token); } catch { /* session only */ }
+  if (!pairing) {
+    try { sessionStorage.setItem('inkproof.token', token); } catch { /* session only */ }
+  }
   sheet.close();
   $('#workspace').hidden = false;
   $('#welcome').hidden = true;
@@ -160,11 +266,53 @@ function loadSession(nextState, background = false) {
   if (!state.items.length && !state.extras.length) next = null;
   navigate(next);
   schedulePoll();
+  scheduleSessionCheck();
   if (waiting && !running() && state.codex?.status === 'done') {
     flash(state.codex.skipped?.length ? 'Codex 已完成，请查看跳过原因' : state.codex.message || 'Codex 已完成，请逐条核对');
   } else if (!background && previous != null) {
     flash(previous === state.version ? '已是最新内容' : '已更新评审内容');
   }
+}
+
+// Check only the pairing cookie. Reloading the manuscript here would dismiss
+// the editor and lose the author's position when returning from another app.
+function stopSessionCheck() {
+  clearTimeout(sessionTimer);
+  sessionProbe?.abort();
+  sessionProbe = null;
+}
+
+function scheduleSessionCheck(delay = 30000) {
+  clearTimeout(sessionTimer);
+  if (pairing && state && !document.hidden && !sessionProbe) {
+    sessionTimer = setTimeout(checkSession, delay);
+  }
+}
+
+async function checkSession() {
+  if (!pairing || !state || document.hidden || sessionProbe) return;
+  if (busy) return scheduleSessionCheck(500);
+  const snapshot = state;
+  const probe = new AbortController();
+  sessionProbe = probe;
+  const timeout = setTimeout(() => probe.abort(), 10000);
+  let expired = false;
+  let offline = false;
+  try {
+    const session = await (await request('session', null, probe.signal)).json();
+    expired = session.pairing === true && session.authenticated === false;
+  } catch (error) {
+    expired = error.status === 401 || error.status === 403;
+    offline = !expired;
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (sessionProbe !== probe) return;
+  sessionProbe = null;
+  if (busy || state !== snapshot) return scheduleSessionCheck(500);
+  if (expired) return scanAgain('此浏览器的配对已失效，请重新扫码。');
+  if (offline) flash('暂时无法连接电脑，恢复网络后会重试');
+  scheduleSessionCheck();
 }
 
 // A lost POST response is ambiguous. Reconnect with GET only so the same
@@ -767,12 +915,21 @@ small.addEventListener('change', () => {
   if (state) $('#queue').innerHTML = small.matches ? '' : queueBody();
 });
 
-document.addEventListener('visibilitychange', () => schedulePoll(0));
-window.addEventListener('pageshow', () => schedulePoll(0));
-window.addEventListener('online', () => schedulePoll(0));
+function resumeConnection() {
+  schedulePoll(0);
+  if (document.hidden) stopSessionCheck();
+  else scheduleSessionCheck(0);
+}
+document.addEventListener('visibilitychange', resumeConnection);
+window.addEventListener('pagehide', stopSessionCheck);
+window.addEventListener('pageshow', resumeConnection);
+window.addEventListener('online', resumeConnection);
 
 document.addEventListener('submit', event => {
   event.preventDefault();
+  if (busy) return;
+  if (event.target.id === 'pair-form') return perform(pairDevice);
+  if (event.target.id !== 'login') return perform(connect);
   const text = $('#token').value.trim();
   token = text.includes('#') ? new URLSearchParams(text.split('#')[1]).get('token') : text;
   if (!token || !/^[A-Za-z0-9_-]+$/.test(token)) return login('请检查链接或令牌是否完整。');
@@ -781,8 +938,4 @@ document.addEventListener('submit', event => {
 
 token = new URLSearchParams(location.hash.slice(1)).get('token');
 if (location.hash) history.replaceState(null, '', location.pathname);
-if (!token) {
-  try { token = sessionStorage.getItem('inkproof.token'); } catch { /* manual entry */ }
-}
-if (token && /^[A-Za-z0-9_-]+$/.test(token)) perform(refresh);
-else login();
+perform(connect);

@@ -14,6 +14,12 @@ python scripts/evaluate.py --json reports/evaluation.json
 
 评测可单独运行。省略 `--json` 时只在终端输出。报告的 `suite` 标识评测版本，`results` 按格式和场景记录通过与否，失败项附带原因。每项的全部断言都满足才得 1 分。同一场景对 Markdown、LaTeX 和 Word/WPS DOCX 各执行一次。**通过标准为 48/48**，任何失败都会返回非零退出码。
 
+## 手机配对回归
+
+`python -m pytest tests/test_pairing*.py` 在支持文件名展开的终端中运行配对测试。也可以用 `python -m pytest -k pairing`。这些测试覆盖证书复用与错配、并发兑换、重放、过期、设备撤销、跨源写入拦截、重启续用、旧访问码隔离，以及模拟 Codex 的试改与验收导出。HTTPS 接口测试只信任本轮临时签发的证书。
+
+安装浏览器依赖后运行 `python scripts/browser_check.py`。浏览器测试在两个隔离的临时环境中访问回环地址，检查配对前保密、点击后才授权、重新打开、跨浏览器重放、断网保留草稿、撤销后清空页面。此测试不修改系统证书信任设置，无法代替真机对局域网可达性和证书信任的检查。配对回归与下方 48 项评测分别计数。
+
 ## 首轮评测与修正
 
 | 阶段 | Markdown | LaTeX | DOCX | 合计 |
