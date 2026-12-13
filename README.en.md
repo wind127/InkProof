@@ -1,0 +1,60 @@
+# InkProof
+
+[简体中文](README.md) · [Try it locally](#try-it-locally) · [Connect an agent](#connect-an-agent) · [Contribute](CONTRIBUTING.md)
+
+**Your agent left 20 review comments. You want to reply to number seven from your phone.**
+
+Open that thread, read the original passage, and type “Keep both scores and report the difference in points.” The agent in your existing workspace receives the comment with a reference to the exact message. It can send back a before-and-after comparison and explain what it checked. Approve the change or ask for another pass in the same thread.
+
+<p align="center">
+  <img src="docs/mobile-review.png" width="326" alt="Phone review showing a score increase from 72 to 78. The author asks to keep both scores and report the point difference.">
+  <img src="docs/mobile-diff.png" width="326" alt="The agent replaces 6% with 6 points, explains the calculation, and offers the author a choice to accept or return the change.">
+</p>
+
+The interface and CLI prompts are currently in Simplified Chinese. Messages can be in any language. InkProof stores threads and relays feedback. Your agent keeps its own project context, edits files, and verifies the work.
+
+## Try it locally
+
+With Python 3.10 or later, run these commands on your computer. The preview uses only the standard library.
+
+```sh
+git clone https://github.com/wind127/InkProof.git
+cd InkProof
+python -m examples.preview
+```
+
+Open the **full URL**, including the fragment after `#`, in the browser on that computer. The first thread has a proposed change. Choose **通过** to accept it or **退回** to request another pass, then confirm. Use **意见清单** to open the other two threads and leave a comment. The replies are preloaded. No AI account, model, or manuscript is involved. Ctrl+C closes the preview and clears its temporary workspace.
+
+## Connect an agent
+
+From the repository root, install with `python -m pip install .` in the environment your agent can use. Then, from your project directory, create a channel once and start the server.
+
+```sh
+inkproof -w .inkproof-review relay "Chapter 4"
+inkproof -w .inkproof-review serve --port 0
+```
+
+Leave the server running. Ask your current agent to work from the same directory.
+
+```text
+Run inkproof guide. Use -w .inkproof-review before each subcommand.
+Review chapter 4. Send each issue with its context as a separate thread.
+Use inkproof -w .inkproof-review inbox --wait 300 in this session to read replies.
+Answer questions first. Edit only what I approve. Send each revision back as a
+result with before, after and verification, then wait for my decision.
+```
+
+The agent can be Codex or any tool that can run the CLI and exchange JSON. If the session stops, submitted replies stay in SQLite on your computer. Resume that session and run `inkproof -w .inkproof-review inbox` to pick them up. InkProof cannot wake a closed session.
+
+## Use your phone
+
+Run one of the following server commands in place of the local-only command above. The detailed setup guides are in Chinese.
+
+- **Trusted Wi-Fi** — Use `inkproof -w .inkproof-review serve --lan --pair --qr`. Follow the [pairing guide](docs/pairing.md) to verify the local certificate before pairing.
+- **Mobile data or another Wi-Fi network** — Set up the [optional Tailscale Funnel helper](docs/remote.md) on your computer first. Run `inkproof -w .inkproof-review serve --remote --remote-page`. Authorize the node on the computer, scan the one-time code with your phone, then bookmark the HTTPS home page. No phone app, VPN, or custom certificate is needed for this mode.
+
+Keep the computer online. Browser authorization lasts up to 90 days. Pair each origin separately. List devices with `inkproof -w .inkproof-review devices` and revoke one with `inkproof -w .inkproof-review revoke DEVICE_ID`.
+
+Keep drafts in the same tab. After a network interruption, InkProof checks which submitted replies reached the computer before retrying. An update in the same thread pauses retries for your review. Closing the tab may discard unsent drafts. The local database and exported transcripts contain plain text. Keep them, pairing links, and keys private.
+
+[Agent protocol](docs/relay.md) · [Legacy document mode](docs/document-mode.md) · [MIT license](LICENSE)

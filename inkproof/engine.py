@@ -410,7 +410,7 @@ def public(state):
             '"after":"改后文字","comment":"修改说明"}]}}。版本过期时重新读取任务。'
         )
     else:
-        prompt = "当前没有等待试改的条目。请先在改稿笺里决定要试改的意见，或核对已有试改。"
+        prompt = "当前没有等待试改的条目。请先在手机审阅台决定要试改的意见，或核对已有试改。"
         preface = ""
     result["prompt"] = preface + prompt
     return result

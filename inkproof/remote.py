@@ -68,12 +68,12 @@ def _page(folder, message, *, link="", qr="", waiting=True):
         folder / "remote.html",
         f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">{refresh}
 <meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width">
-<title>改稿笺 · 远程连接</title>
+<title>InkProof 手机审阅台 · 远程连接</title>
 <style>body{{font:17px/1.75 system-ui,sans-serif;background:#f3f7f6;color:#162e30;margin:0}}
 main{{max-width:32rem;margin:7vh auto;padding:2rem;background:white;border-radius:1rem}}
 b,a{{color:#086457}}a{{display:block;overflow-wrap:anywhere}}svg{{max-width:100%;height:auto}}
 small{{color:#516864}}h1{{font-size:1.5rem}}</style>
-<main><b>改稿笺　InkProof</b><h1>手机远程访问</h1><p>{escape(message)}</p>{anchor}{image}
+<main><b>InkProof · 手机审阅台</b><h1>手机远程访问</h1><p>{escape(message)}</p>{anchor}{image}
 <p><small>仅在自己的电脑上打开此页。请勿转发授权链接或配对码。</small></p></main></html>""",
     )
 

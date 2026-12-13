@@ -24,11 +24,11 @@ inkproof -w .inkproof-example context
 inkproof -w .inkproof-example propose examples/word-draft.json
 ```
 
-网页点刷新，切换原文和改后，确认只删除了“显著”，再点「接受试改」。可从网页直接下载，也可以在第二个终端另存副本。
+网页点刷新，切换原文和改后，确认只删除了“显著”，再点「接受试改」。可从网页下载，也可在第二个终端将副本和记录存入示例工作区。两份文件均未加密，真实论文的导出文件请存入私有目录，勿提交到 Git 或共享同步盘。
 
 ```sh
-inkproof -w .inkproof-example export checked.docx
-inkproof -w .inkproof-example report review-log.md
+inkproof -w .inkproof-example export .inkproof-example/checked.docx
+inkproof -w .inkproof-example report .inkproof-example/review-log.md
 ```
 
 初始工作区为 v1，做出一次决定后为 v2。样例文件按这个节奏准备。如果撤销过或另作了决定，用 `context` 获取当前版本并重新核对任务。不要只改版本号重放旧的提议。CLI 不会覆盖已有的导出文件。

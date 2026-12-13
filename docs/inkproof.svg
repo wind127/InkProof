@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="374" viewBox="0 0 1200 374" role="img" aria-labelledby="title description">
+  <title id="title">InkProof 手机审阅台</title>
+  <desc id="description">手机逐条批注，原会话接着改。电脑把 72 分到 78 分的增幅写成了 6%，作者在手机上批注改为 6 分。</desc>
+  <defs>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="22" height="22">
+      <circle cx="2" cy="2" r="1.6" fill="#a6dbcc" opacity=".27"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".32" stop-color="white"/>
+    </linearGradient>
+    <mask id="fade-in"><rect x="520" width="680" height="374" fill="url(#fade)"/></mask>
+  </defs>
+  <rect width="1200" height="374" rx="24" fill="#064c46"/>
+  <rect x="520" width="680" height="374" rx="24" fill="url(#grid)" mask="url(#fade-in)"/>
+  <g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+    <!-- Folded page and insertion mark from the browser masthead. -->
+    <g transform="translate(56 97) scale(2.56)">
+      <path d="M4 3h18l10 10v16a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Z" fill="#f8fff5"/>
+      <path d="M21 3v8a3 3 0 0 0 3 3h8Z" fill="#8dd1b9"/>
+      <path d="M10 13h6M10 18h14M10 23h4" fill="none" stroke="#064c46" stroke-width="2" stroke-linecap="round"/>
+      <path d="m14 27 4-6 4 6" fill="none" stroke="#d8991e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="157" y="171" textLength="338" lengthAdjust="spacingAndGlyphs" fill="#f8fff5" font-family="Georgia, 'Times New Roman', serif" font-weight="bold" font-size="84" letter-spacing="-3">InkProof</text>
+    <text x="514" y="166" fill="#b3e6d2" font-size="27" font-weight="bold">手机审阅台</text>
+    <text x="66" y="251" fill="#f8fff5" font-size="41" font-weight="bold">手机逐条批注，原会话接着改</text>
+    <path d="M354 271q80-13 236-11" fill="none" stroke="#ffe172" stroke-width="6" stroke-linecap="round"/>
+    <!-- A manuscript on the laptop, with a correction in the margin. -->
+    <g transform="translate(683 66)">
+      <rect x="7" y="12" width="338" height="226" rx="17" fill="#073531"/>
+      <rect width="338" height="226" rx="17" fill="#a4deca"/>
+      <rect x="9" y="9" width="320" height="211" rx="10" fill="#fffef6"/>
+      <path d="M10 38H328" stroke="#cee4da" stroke-width="2"/>
+      <g fill="#6ba994"><circle cx="29" cy="24" r="4"/><circle cx="44" cy="24" r="4"/><circle cx="59" cy="24" r="4"/></g>
+      <path d="M-22 218h382v6q-3 14-22 14H0q-19 0-22-14Z" fill="#d7f3e6"/>
+      <path d="M136 218h65q0 9-9 9h-47q-9 0-9-9Z" fill="#84c1ae"/>
+      <g fill="none" stroke-linecap="round">
+        <path d="M44 66H170M44 87H246M44 188H240" stroke="#cedfd4" stroke-width="8"/>
+        <path d="M114 140h25m-8-8 8 8-8 8" stroke="#4b7d71" stroke-width="4"/>
+      </g>
+      <g fill="#153f3c" font-family="'Trebuchet MS', Arial, sans-serif" font-size="46" font-weight="bold">
+        <text x="41" y="155">72</text>
+        <text x="153" y="155">78</text>
+      </g>
+      <text x="225" y="154" font-family="'Trebuchet MS', Arial, sans-serif" font-size="41" font-weight="bold" fill="#974039">6%</text>
+      <path d="M220 148l78-19" stroke="#de624b" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g fill="none" stroke="#ffe172" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M874 47c95-38 191-12 214 61m-24-12 25 15 9-27"/>
+      <path d="M995 336c-39 16-85 13-119-10m4 19-8-22 24-4"/>
+    </g>
+    <g transform="rotate(9 1066 228)">
+      <rect x="997" y="121" width="142" height="226" rx="25" fill="#073532"/>
+      <rect x="990" y="116" width="142" height="226" rx="25" fill="#fffef6" stroke="#0b3835" stroke-width="6"/>
+      <rect x="1037" y="129" width="48" height="8" rx="4" fill="#164640"/>
+      <path d="M1010 164h101v72h-75l-17 12v-12h-9Z" fill="#c4efda"/>
+      <text x="1061" y="215" text-anchor="middle" font-size="39" font-weight="bold" fill="#075849">6 分</text>
+      <circle cx="1061" cy="281" r="24" fill="#096755"/>
+      <path d="m1050 281 8 8 15-17" stroke="#fffef6" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="1037" y="324" width="48" height="4" rx="2" fill="#95b8ad"/>
+    </g>
+  </g>
+</svg>
