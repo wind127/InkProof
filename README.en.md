@@ -27,6 +27,12 @@ Open the **full URL**, including the fragment after `#`, in the browser on that 
 
 ## Connect an agent
 
+**Using Codex?** Follow the [one-time setup guide in Chinese](docs/codex-skill.md) for the optional [InkProof skill](skills/inkproof/SKILL.md). In your existing conversation, try this prompt.
+
+> $inkproof Review chapter 4 and send each issue to my phone over mobile data. Wait here for my replies. Only edit what I approve, verify the changes, and send them back for review.
+
+The first remote connection requires authorization on the computer and pairing in your phone browser. To connect an agent manually, follow the steps below.
+
 From the repository root, install with `python -m pip install .` in the environment your agent can use. Then, from your project directory, create a channel once and start the server.
 
 ```sh

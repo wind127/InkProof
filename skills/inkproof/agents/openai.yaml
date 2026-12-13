@@ -1,0 +1,4 @@
+interface:
+  display_name: "InkProof 手机审阅台"
+  short_description: "把当前会话的意见发到手机，逐条收回反馈，发回改动并等待验收"
+  default_prompt: "用 $inkproof 把本轮意见发到手机，留在当前会话等我反馈，按我确认的范围修改并发回验收。"

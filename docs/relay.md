@@ -16,6 +16,8 @@ InkProof 只保存本轮明确发来的消息。论文项目、对话历史、�
 
 ## 首次连接
 
+使用 Codex 时，可以让 [InkProof Skill](codex-skill.md) 在当前会话里完成以下操作。手动接入或使用其他 Agent 时，按下文操作。
+
 在现有 Agent 的项目目录使用以下命令。默认目录为 `.inkproof`，已有其他工作区时，用 `inkproof -w .inkproof-discussion` 替换下文命令的 `inkproof`。同一轮全部命令用同一个目录。
 
 ```sh
