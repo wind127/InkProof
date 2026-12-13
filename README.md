@@ -39,6 +39,15 @@ python -m examples.preview
 
 ## 接入原会话
 
+**使用 Codex？** 按[一次性设置指南](docs/codex-skill.md)接入 [InkProof Skill](skills/inkproof/SKILL.md) 后，在已有项目的对话里说一句就行。
+
+> $inkproof 评审第四章，逐条发到手机。我用流量访问，在本会话等我回复，只改我确认的部分，核验后发回让我验收。
+
+初次使用远程入口需要在电脑上授权，再用手机浏览器配对。以后在同一通道打开收藏的首页即可。[指南](docs/codex-skill.md)也提供免安装 Skill 的用法。
+
+<details>
+<summary>手动接入 Codex 或其他 Agent</summary>
+
 在电脑上进入 InkProof 源码目录，运行 `python -m pip install .`。接着在你的项目目录新建一条通道。请确保终端与 Agent 都能运行同一环境的 `inkproof`。
 
 ```sh
@@ -65,6 +74,8 @@ inkproof -w .inkproof-review relay "第四章审阅"
 收到疑问先答复，只按我明确同意的范围修改。
 改完核验，用 result 发回修改前后原文和核验说明，等我验收。
 ```
+
+</details>
 
 **消息发出后，什么时候会改？** 原会话正在等消息时，可以直接接着处理。「工作区已收」代表收件确认，实际进度看后续答复和结果。若会话已停止，反馈会留在电脑的 SQLite 收件箱。恢复原会话后运行 `inkproof -w .inkproof-review inbox` 即可继续。InkProof 不会自行唤醒会话或另开模型任务。
 
