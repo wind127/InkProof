@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from . import relay
 from .errors import Conflict
-from .pairing import INVITE_SECONDS, SESSION_SECONDS, Pairing
+from .pairing import SESSION_SECONDS, Pairing
 from .store import Workspace
 
 STATIC = Path(__file__).parent / "static"
@@ -42,17 +42,41 @@ def secure_origin(host, port):
     return "https://" + host.lower() + (f":{port}" if port != 443 else "")
 
 
+def funnel_origin(origin):
+    """Accept the canonical HTTPS site name only. Never infer it from forwarded headers."""
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if not isinstance(origin, str) or not re.fullmatch(
+        rf"https://{label}\.{label}\.ts\.net(?::(?:8443|10000))?", origin
+    ):
+        raise ValueError("需要有效的 Tailscale Funnel HTTPS 地址，不含路径或查询参数")
+    return origin
+
+
 class ReviewServer(ThreadingHTTPServer):
     def __init__(
-        self, workspace: Workspace, host="127.0.0.1", port=8787, *, codex=False, runner=None, tls=None
+        self,
+        workspace: Workspace,
+        host="127.0.0.1",
+        port=8787,
+        *,
+        codex=False,
+        runner=None,
+        tls=None,
+        remote_origin=None,
     ):
         self.workspace = workspace
+        self.bridge_key = None
         self.relay = workspace.read()[0].get("mode") == "relay"
         if self.relay and codex:
             raise ValueError("中转模式由原工作区收发消息，请去掉 --codex")
         self.tls = None
         self.pairing = None
-        if tls is not None:
+        if remote_origin is not None:
+            if host != "127.0.0.1" or not self.relay or tls is not None or codex:
+                raise ValueError("远程入口仅允许绑定本机回环地址的消息中转模式")
+            self.origin = funnel_origin(remote_origin)
+            self.pairing = Pairing(workspace.root, remote_origin=self.origin)
+        elif tls is not None:
             secure_origin(host, port)
             self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -66,7 +90,8 @@ class ReviewServer(ThreadingHTTPServer):
         self.token = None if self.pairing else secrets.token_urlsafe(32)
         super().__init__((host, port), Handler)
         if self.pairing:
-            self.origin = secure_origin(host, self.server_port)
+            if remote_origin is None:
+                self.origin = secure_origin(host, self.server_port)
             self.cookie = "__Host-inkproof-" + workspace.read()[0]["round"]
 
     def finish_request(self, request, client_address):
@@ -139,6 +164,14 @@ class Handler(BaseHTTPRequestHandler):
         return bool(item and self.server.pairing.valid(item.value))
 
     def dispatch(self):
+        if self.server.bridge_key is not None:
+            markers = self.headers.get_all("X-InkProof-Bridge")
+            if (
+                not markers
+                or len(markers) != 1
+                or not hmac.compare_digest(self.server.bridge_key, markers[0].encode("latin-1"))
+            ):
+                return self.reply(403, {"error": "请使用已配置的远程入口"})
         url = urlsplit(self.path)
         route = url.path
         pairing = self.server.pairing
@@ -287,7 +320,7 @@ def addresses():
 
 def show_invite(pairing, link, qr):
     url = link + "pair/" + pairing.issue()
-    print(f"首次配对（{INVITE_SECONDS // 60} 分钟内仅可用一次，请勿转发）")
+    print(f"首次配对（{pairing.invite_seconds // 60} 分钟内仅可用一次，请勿转发）")
     print(url)
     if qr:
         import segno

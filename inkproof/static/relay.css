@@ -100,14 +100,14 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
 .r-verify { padding: 12px 0 0; }
 .r-verify p { color: #354d50; margin: 3px 0 0; font-size: 15px; }
 
-#relay-network:not(:empty), #relay-warning {
+#relay-network, #relay-warning {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
   color: var(--warning); background: var(--warm); padding-block: 6px; font-size: 14px;
 }
 #relay-warning {
-  padding-inline: 10px 6px; border-radius: 10px; display: flex; align-items: center;
-  justify-content: space-between; gap: 8px; margin: 0 0 6px;
+  padding-inline: 10px 6px; border-radius: 10px; margin: 0 0 6px;
 }
-#relay-confirm { flex: none; font-size: 13px; padding-inline: 8px; }
+#relay-confirm, #relay-cancel { flex: none; font-size: 13px; padding-inline: 8px; }
 #relay-editor {
   border-top: 1px solid var(--line); padding-block: 12px calc(13px + env(safe-area-inset-bottom));
   background: white; box-shadow: 0 -6px 20px #1d483406;
@@ -131,6 +131,7 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
 .r-receipt { margin-top: 6px; font-size: 12px; color: var(--muted); justify-content: space-between; }
 #relay-status { text-align: right; }
 #relay-status.r-error { color: #942d34; }
+#relay-status.r-queued { color: var(--warning); font-weight: 600; }
 
 @media (max-width: 840px) {
   #relay { grid-template-columns: minmax(0, 1fr); }
