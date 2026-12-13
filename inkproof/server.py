@@ -15,17 +15,18 @@ from ipaddress import IPv4Address
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import engine
-from .automation import CodexJobs
+from . import relay
+from .errors import Conflict
 from .pairing import INVITE_SECONDS, SESSION_SECONDS, Pairing
 from .store import Workspace
-from .tls import fingerprint, local_certificate
 
 STATIC = Path(__file__).parent / "static"
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/relay.js": ("relay.js", "text/javascript; charset=utf-8"),
+    "/relay.css": ("relay.css", "text/css; charset=utf-8"),
 }
 MIME = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -46,6 +47,9 @@ class ReviewServer(ThreadingHTTPServer):
         self, workspace: Workspace, host="127.0.0.1", port=8787, *, codex=False, runner=None, tls=None
     ):
         self.workspace = workspace
+        self.relay = workspace.read()[0].get("mode") == "relay"
+        if self.relay and codex:
+            raise ValueError("中转模式由原工作区收发消息，请去掉 --codex")
         self.tls = None
         self.pairing = None
         if tls is not None:
@@ -54,7 +58,11 @@ class ReviewServer(ThreadingHTTPServer):
             self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
             self.tls.load_cert_chain(*tls)
             self.pairing = Pairing(workspace.root)
-        self.jobs = CodexJobs(workspace, codex, runner)
+        self.jobs = None
+        if not self.relay:
+            from .automation import CodexJobs
+
+            self.jobs = CodexJobs(workspace, codex, runner)
         self.token = None if self.pairing else secrets.token_urlsafe(32)
         super().__init__((host, port), Handler)
         if self.pairing:
@@ -74,7 +82,8 @@ class ReviewServer(ThreadingHTTPServer):
             pass
 
     def server_close(self):
-        self.jobs.close()
+        if self.jobs:
+            self.jobs.close()
         super().server_close()
 
     def link(self, host=None):
@@ -151,9 +160,10 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             # A close with unread bytes can reset a Windows socket before the
             # client sees 401/413. Drain small rejected requests, never unbounded input.
-            if 0 < length <= 2 * MAX_JSON and not self.headers.get("Transfer-Encoding"):
+            limit = 128 * 1024 if self.server.relay and route == "/api/action" else MAX_JSON
+            if 0 < length <= 2 * limit and not self.headers.get("Transfer-Encoding"):
                 body = self.rfile.read(length)
-            if len(body) != length or not 0 < length <= MAX_JSON:
+            if len(body) != length or not 0 < length <= limit:
                 return self.reply(413, {"error": "请求过长或没有内容"})
         if pairing:
             if self.command == "POST":
@@ -176,6 +186,10 @@ class Handler(BaseHTTPRequestHandler):
             if not hmac.compare_digest(provided, f"Bearer {self.server.token}".encode()):
                 return self.reply(401, {"error": "请使用本次启动时显示的完整链接或访问码"})
         desk = self.server.workspace
+        if self.server.relay:
+            return self.relay_request(desk, route, url.query, body)
+        from . import engine
+
         jobs = self.server.jobs
         if self.command == "GET" and route == "/api/codex":
             return self.reply(200, jobs.status())
@@ -220,10 +234,32 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, engine.export(s, data), kind, filename)
         return self.reply(404, {"error": "没有该操作"})
 
+    def relay_request(self, desk, route, query, body):
+        # Phone clients cannot submit agent messages, advance receipts or start an AI job.
+        if self.command == "POST" and route == "/api/action":
+            if self.headers.get_content_type() != "application/json":
+                return self.reply(415, {"error": "请提交 JSON"})
+            state = desk.update(relay.reply, json.loads(body.decode()))
+            return self.reply(200, relay.public(state))
+        if self.command == "GET" and route in ("/api/state", "/api/report"):
+            params = parse_qs(query, max_num_fields=2)
+            version = int(params["version"][0]) if "version" in params else None
+            state, _ = desk.read(version)
+            if route == "/api/report":
+                return self.reply(
+                    200, relay.report(state).encode(), "text/markdown; charset=utf-8", "inkproof.md"
+                )
+            if params.get("since") == [str(state["version"])]:
+                return self.reply(
+                    200, {"unchanged": True, "round": state["round"], "version": state["version"]}
+                )
+            return self.reply(200, relay.public(state))
+        return self.reply(404, {"error": "中转模式仅支持查看记录和提交反馈"})
+
     def do_GET(self):
         try:
             self.dispatch()
-        except engine.Conflict as exc:
+        except Conflict as exc:
             self.reply(409, {"error": str(exc)})
         except (json.JSONDecodeError, RecursionError, UnicodeError):
             self.reply(400, {"error": "无法解析 JSON"})
@@ -260,7 +296,8 @@ def show_invite(pairing, link, qr):
 
 
 def serve(desk, host, port, qr, codex=False, *, pair=False, cert=None, key=None):
-    desk.read()
+    if desk.read()[0].get("mode") == "relay" and codex:
+        raise ValueError("中转模式由原工作区收发消息，请去掉 --codex")
     tls = None
     if (cert is None) != (key is None):
         raise ValueError("请同时指定 --cert 和 --key")
@@ -271,6 +308,8 @@ def serve(desk, host, port, qr, codex=False, *, pair=False, cert=None, key=None)
                 raise ValueError("请用 --host 指定手机可访问的电脑 IPv4 地址")
             host = choices[0]
         if not cert:
+            from .tls import fingerprint, local_certificate
+
             cert, key, ca = local_certificate(desk.root, host)
             print("首次使用请通过可信渠道传输并核验本地 CA 公共证书，切勿传输私钥。")
             print(ca)
@@ -278,7 +317,7 @@ def serve(desk, host, port, qr, codex=False, *, pair=False, cert=None, key=None)
         tls = (cert, key)
     with ReviewServer(desk, host, port, codex=codex, tls=tls) as httpd:
         if httpd.pairing:
-            if httpd.jobs.status()["enabled"]:
+            if httpd.jobs and httpd.jobs.status()["enabled"]:
                 print("已开启 Codex 直连，配对设备可以使用本机 Codex 账号和额度。")
             print("配对后请收藏此固定地址，用同一浏览器打开。")
             print(httpd.link())
@@ -288,11 +327,11 @@ def serve(desk, host, port, qr, codex=False, *, pair=False, cert=None, key=None)
                 print("需要新设备配对时，另开终端使用 pair --host 和相同的端口生成一次性链接。")
             print("在本机用 devices 查看设备，用 revoke 撤销。Ctrl+C 停止服务。", flush=True)
             return httpd.serve_forever()
-        if httpd.jobs.status()["enabled"]:
+        if httpd.jobs and httpd.jobs.status()["enabled"]:
             print("Codex 直连已开启。持有链接的人可以发起评审和试改，使用本机 Codex 登录与额度。")
         network = host != "127.0.0.1"
         if network:
-            print("仅限可信网络。HTTP 未加密。持有链接的人可以更改决定、查看评审和下载完整修订稿。")
+            print("仅限可信网络。HTTP 未加密。持有链接的人可以读取内容并提交反馈。")
         hosts = ["127.0.0.1", *addresses()] if host == "0.0.0.0" else [host]
         for addr in hosts:
             print(httpd.link(addr))

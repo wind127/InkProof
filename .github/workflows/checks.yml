@@ -39,3 +39,4 @@ jobs:
       - run: python -m pip install -e ".[browser]"
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/browser_check.py
+      - run: python scripts/relay_browser_check.py

@@ -10,8 +10,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import engine
-from .demo import demo
+from . import channel
 from .pairing import ACCESS_DIR, Pairing
 from .server import secure_origin, serve, show_invite
 from .store import Workspace, read_source
@@ -35,11 +34,14 @@ def _packet(path):
 
 
 def parser():
-    cli = argparse.ArgumentParser(prog="inkproof", description="改稿笺 · 在手机上审阅论文与逐条验收试改")
+    cli = argparse.ArgumentParser(
+        prog="inkproof", description="改稿笺 · 让原 AI 工作区与手机异步交换意见、反馈和结果"
+    )
     cli.add_argument("-w", "--workspace", help="工作区目录，常规默认 .inkproof，演示默认 .inkproof-demo")
     cli.add_argument("--round", help="校验评审轮次，防止用错工作区")
     sub = cli.add_subparsers(dest="cmd", required=True)
-    init = sub.add_parser("init", help="从 DOCX、Markdown 或 LaTeX 建立一轮评审")
+    channel.register(sub)
+    init = sub.add_parser("init", help="兼容文档模式，从 DOCX、Markdown 或 LaTeX 建立一轮评审")
     init.add_argument("source", type=Path)
     init.add_argument("--reviews", help="可选的首批 JSON 意见，version 应为 1")
     for command, title in [("demo", "启动独立演示"), ("serve", "打开已有工作区")]:
@@ -54,7 +56,7 @@ def parser():
         web.add_argument("--key", type=Path, help="与 --cert 对应的私钥文件")
         if command == "serve":
             web.add_argument(
-                "--codex", action="store_true", help="允许网页确认后调用本机 Codex CLI 评审和试改"
+                "--codex", action="store_true", help="仅兼容文档模式，另启本机 Codex CLI 评审和试改"
             )
     pair = sub.add_parser("pair", help="为运行中的 HTTPS 服务生成新的单次配对链接")
     pair.add_argument("--host", required=True, help="与 HTTPS 服务相同的地址")
@@ -79,7 +81,14 @@ def run(args):
     folder = args.workspace or (".inkproof-demo" if args.cmd == "demo" else ".inkproof")
     desk = Workspace(folder, args.round)
     cmd = args.cmd
+    if cmd == "guide":
+        print(channel.GUIDE)
+        return
+    if cmd == "relay":
+        return channel.run(desk, args, _packet)
     if cmd == "init":
+        from . import engine
+
         source = args.source
         data = read_source(source)
         reviews = []
@@ -98,9 +107,11 @@ def run(args):
         return
     if cmd in ("demo", "serve"):
         if cmd == "demo":
+            from .demo import demo
+
             if not desk.file.exists():
                 desk.init(*demo())
-            if not desk.read()[0]["demo"]:
+            if not desk.read()[0].get("demo"):
                 raise ValueError("演示不能使用真实论文的工作区")
         if not 0 <= args.port <= 65535:
             raise ValueError("端口须为 0 到 65535")
@@ -140,6 +151,12 @@ def run(args):
         else:
             raise ValueError("没有匹配的设备或配对码")
         return
+    if cmd != "tasks" and desk.read()[0].get("mode") == "relay":
+        return channel.run(desk, args, _packet)
+    if cmd in ("send", "ack", "inbox"):
+        raise ValueError("这是文档工作区。请用 -w 指定其他目录运行 inkproof relay")
+    from . import engine
+
     if cmd in ("reviews", "propose"):
         packet = _packet(args.file)
         old, _ = desk.read()

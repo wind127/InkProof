@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "inkproof-thesis"
-version = "0.4.0"
-description = "Review a thesis with your AI assistant and sign off on each change from your phone."
+version = "0.5.0"
+description = "Exchange threaded feedback between your existing AI workspace and your phone."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}

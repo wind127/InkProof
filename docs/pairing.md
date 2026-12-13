@@ -4,20 +4,20 @@
 
 ## 首次连接
 
-下面以电脑地址 `192.168.1.20`、端口 `8787` 为例。换成你的电脑地址。未建立工作区时先运行 `inkproof init "第四章.docx"`。在多网卡环境中指定正确的 IP，有需要时可在路由器中为电脑保留地址。
+下面以电脑地址 `192.168.1.20`、端口 `8787` 为例。换成你的电脑地址。未建立通道时先运行 `inkproof relay "第四章"`。如果用 `-w` 指定过目录，请在后续命令的子命令前加同一个 `-w 目录`。在多网卡环境中指定正确的 IP，有需要时可在路由器中为电脑保留地址。
 
 ```sh
-inkproof serve --host 192.168.1.20 --pair --qr --codex
+inkproof serve --host 192.168.1.20 --pair --qr
 ```
 
-只有一张可用网卡时可以用 `--lan` 代替 `--host 192.168.1.20`。无需自动调用模型时省略 `--codex`。使用预设演示时改用 `inkproof demo --lan --pair --qr`，对该演示运行下面的管理命令需在子命令前加 `-w .inkproof-demo`。
+只有一张可用网卡时可以用 `--lan` 代替 `--host 192.168.1.20`。中转模式由原工作区收发消息。只有兼容文档模式的 `inkproof init` 工作区才可在 `serve` 时额外指定 `--codex`。使用预设演示时改用 `inkproof demo --lan --pair --qr`，对该演示运行下面的管理命令需在子命令前加 `-w .inkproof-demo`。
 
 ### 让浏览器验证电脑身份
 
 已有浏览器信任的证书时，优先指定证书链和匹配的私钥。证书须覆盖访问地址，电脑须能绑定该地址。此方式直接启用 HTTPS 配对。
 
 ```sh
-inkproof serve --host review.example.org --cert fullchain.pem --key server.key --qr --codex
+inkproof serve --host review.example.org --cert fullchain.pem --key server.key --qr
 ```
 
 未指定证书时，`--pair` 为该工作区的本机回环或私有 IPv4 地址生成本地证书。签发密钥仅在生成时存在于内存，服务私钥留在电脑上。应用不会自动修改系统的信任设置。手机通常需要先信任这份本地 CA 证书。

@@ -7,10 +7,11 @@ import json
 import re
 import secrets
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 
-from .engine import Conflict, public
+from .errors import Conflict
 
 MAX_DOC = 40 * 1024 * 1024
 ACTIVITY_LIMIT = 20
@@ -62,7 +63,7 @@ class Workspace:
 
     def _connect(self, timeout=8):
         if not self.file.is_file():
-            raise ValueError("没有找到工作区，请先运行 inkproof init 或 inkproof demo")
+            raise ValueError("没有找到工作区，请先运行 inkproof relay、init 或 demo")
         return sqlite3.connect(self.file.as_uri() + "?mode=rw", uri=True, timeout=timeout)
 
     def recent_activity(self):
@@ -111,6 +112,8 @@ class Workspace:
         state = json.loads(row[0])
         if self.expected and state["round"] != self.expected:
             raise Conflict("工作区与指定的评审轮次不匹配，已取消操作")
+        if state.get("mode") == "relay":
+            return state, None
         try:
             data = read_source(Path(row[1])) if row[1] else row[2]
         except OSError as exc:
@@ -120,6 +123,12 @@ class Workspace:
         return state, data
 
     def present(self, state):
+        if state.get("mode") == "relay":
+            from .relay import public
+
+            return public(state)
+        from .engine import public
+
         view = public(state)
         if "inkproof context" not in view["prompt"]:
             return view
@@ -144,6 +153,28 @@ class Workspace:
         if version is not None and state["version"] != version:
             raise Conflict("工作区已有更新，请刷新后再导出")
         return state, data
+
+    def wait_for_feedback(self, after, timeout):
+        """Wait in the calling agent. Check SQLite's change counter without holding a write lock."""
+        from . import relay
+
+        if not 0 <= timeout <= 3600:
+            raise ValueError("等待时间须为 0 至 3600 秒")
+        deadline = time.monotonic() + timeout
+        with closing(self._connect()) as db:
+            seen = None
+            while True:
+                counter = db.execute("PRAGMA data_version").fetchone()[0]
+                if counter != seen:
+                    state, _ = self._read(db)
+                    result = relay.inbox(state, after)
+                    if result["messages"]:
+                        return result
+                    seen = counter
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return result
+                time.sleep(min(remaining, 0.5))
 
     def update(self, operation, packet):
         with closing(self._connect()) as db, db:

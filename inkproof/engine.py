@@ -11,6 +11,7 @@ from html import escape
 from pathlib import Path
 
 from .documents import apply_edits, make_validator, parse_document, validate_edits
+from .errors import Conflict
 
 DECISIONS = {
     "pending": "待决定",
@@ -23,10 +24,6 @@ VERDICTS = {"pending": "待核对", "accept": "已接受", "return": "退回重�
 MAX_ITEMS = 500
 MAX_SPAN = 4000
 HISTORY_PAGE_SIZE = 30
-
-
-class Conflict(ValueError):
-    """Stale client, invalid transition, or overlapping decisions."""
 
 
 def _str(obj, key, limit=2000, optional=False):

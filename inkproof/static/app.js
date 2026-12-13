@@ -41,7 +41,7 @@ const button = (action, label, cls = '', disabled = false, title = '') =>
 
 const sheet = $('#sheet');
 const small = matchMedia('(max-width: 840px)');
-let state, selected, undo, token, toastTimer;
+let state, selected, undo, token, toastTimer, relayView;
 let pairing = false, labelDraft, sessionTimer, sessionProbe;
 let chapter = '', filter = '', expanded = false, comparison = 'diff', busy = false;
 let pollTimer, polling = false, checkingStart = false, disconnected = false, conflict = false;
@@ -88,6 +88,8 @@ async function request(path, data, signal) {
 }
 
 function resetWelcome() {
+  relayView?.destroy();
+  relayView = null;
   $('#masthead').classList.remove('on-paper');
   state = null;
   stopSessionCheck();
@@ -247,7 +249,7 @@ async function refresh() {
 
 function loadSession(nextState, background = false) {
   const previous = state?.version;
-  const old = state && current();
+  const old = state && !relayView && current();
   const waiting = running();
   const targets = waiting ? new Set(state.items.filter(awaitsAI).map(row => row.id)) : null;
   state = nextState;
@@ -256,9 +258,14 @@ function loadSession(nextState, background = false) {
     try { sessionStorage.setItem('inkproof.token', token); } catch { /* session only */ }
   }
   sheet.close();
-  $('#workspace').hidden = false;
+  $('#workspace').hidden = state.mode === 'relay';
   $('#welcome').hidden = true;
   $('#welcome').textContent = '';
+  if (state.mode === 'relay') {
+    relayView = mountRelay(state, {request, esc, icon, flash, onAuthError: showError, small});
+    scheduleSessionCheck();
+    return;
+  }
   if (previous !== state.version) undo = null;
   let next = selected;
   if (!current() || !old || (awaitsAI(old) && !current().draft)) next = firstTask();
@@ -1093,6 +1100,7 @@ function handle(action, el) {
 }
 
 document.addEventListener('click', event => {
+  if (relayView) return;
   const el = event.target.closest('[data-action]');
   if (el && !el.disabled) perform(() => handle(el.dataset.action, el));
 });
@@ -1122,7 +1130,7 @@ document.addEventListener('change', event => {
 });
 
 document.addEventListener('keydown', event => {
-  if (!state || busy || sheet.open || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,textarea,input')) return;
+  if (relayView || !state || busy || sheet.open || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,textarea,input')) return;
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault();
     $(event.key === 'ArrowLeft' ? '[data-action=prev]' : '[data-action=next]')?.click();
@@ -1130,11 +1138,13 @@ document.addEventListener('keydown', event => {
 });
 
 small.addEventListener('change', () => {
+  if (relayView) return;
   if (sheet.open && sheet.dataset.type === 'queue') sheet.close();
   if (state) $('#queue').innerHTML = small.matches ? '' : queueBody();
 });
 
 function resumeConnection() {
+  relayView?.resume();
   schedulePoll(0);
   if (document.hidden) stopSessionCheck();
   else scheduleSessionCheck(0);
