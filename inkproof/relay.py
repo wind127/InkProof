@@ -240,7 +240,7 @@ def inbox(state, after=None):
 def report(state) -> str:
     """Export the full exchange, excluding private retry identifiers and fingerprints."""
     _check(state)
-    lines = ["# 改稿笺 · 消息记录", ""]
+    lines = ["# InkProof 手机审阅台 · 消息记录", ""]
 
     def field(label, value):
         # Indent every user-supplied line as literal Markdown, including empty

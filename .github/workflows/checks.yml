@@ -49,6 +49,11 @@ jobs:
         with:
           name: evaluation-${{ matrix.os }}-${{ matrix.python }}
           path: reports/evaluation.json
+      - name: Replace editable install with a wheel
+        run: python -m pip install --no-deps --force-reinstall .
+      - name: Check installed CLI and assets outside the checkout
+        run: python -I scripts/wheel_smoke.py
+
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 12

@@ -1,69 +1,96 @@
-# InkProof · 改稿笺
-
-让手机接上你正在使用的 AI 工作区。Agent 发来值得讨论的片段，你可以在手机上逐条提问、给出修改要求，再核对它发回的改动和验证结果。
-
-<p>
-  <img src="docs/relay-feedback.png" width="300" alt="在手机上对照上下文补充要求，发出前暂存草稿">
-  <img src="docs/relay-result.png" width="300" alt="手机收到原工作区发回的修改前后对照与验证说明">
+<p align="center">
+  <img src="docs/inkproof.svg" width="100%" alt="InkProof 手机审阅台。手机逐条批注，原会话接着改。">
 </p>
 
-## 在现有会话里用起来
+<p align="center">
+  <a href="#本机试玩"><strong>本机试玩</strong></a>　·　<a href="#接入原会话">接入原会话</a>　·　<a href="docs/pairing.md">局域网配对</a>　·　<a href="docs/remote.md">4G / 5G 访问</a>　·　<a href="README.en.md">English</a>
+</p>
 
-在电脑上安装 Python 3.10 或以上版本，在仓库根目录运行 `python -m pip install .`。在已经了解项目的 Agent 会话里说一句话即可开始。
+**AI 一次发来 20 条评审意见。你在手机上想回第 7 条，还得把原文复制一遍吗？**
 
-> 先运行 `inkproof guide`。请结合当前工作区评审，把需要我决定的每个问题发到 InkProof，在本会话等我从手机反馈。先回答疑问，按我的要求修改，验证后把差异和结果发回来给我验收。
+在 **InkProof 手机审阅台**，直接在那条意见下写「用分数差，保留 72 分和 78 分」。电脑上的原 Codex 会话能收到你的原话，结合已有资料继续修改，再把前后对照和核验说明发回来。你可以通过，也可以再回一句「精简一下」。
 
-Agent 需要能在项目目录执行命令。它可以用 `inkproof relay` 新建通道、用 `inkproof send` 提交消息，再用 `inkproof inbox --wait 300` 等待回复。已有工作区可使用不同的 `-w` 目录隔离各轮讨论。
+<p align="center">
+  <img src="docs/mobile-review.png" width="326" alt="手机上展开原文和评审意见，作者要求用分数差并保留两次成绩">
+  <img src="docs/mobile-diff.png" width="326" alt="同一条讨论中，工作区把提升了 6% 改为提高了 6 分，并回传计算过程，等待作者验收">
+</p>
 
-电脑用 `inkproof serve` 打开本机页面。手机与电脑在同一可信网络时，用 `inkproof serve --lan --pair --qr` 启动服务。按[配对指南](docs/pairing.md)核验证书，用手机常用浏览器配对一次，之后收藏固定首页。电脑和服务需要保持在线。
+## 本机试玩
 
-**在外面用手机流量**，可以在电脑上安装可选的[远程组件](docs/remote.md)，用 `inkproof serve --remote --remote-page` 单独开启当前中转通道。首次在电脑上授权 Tailscale Funnel，手机用系统相机扫码后收藏 HTTPS 首页。手机无需安装应用、VPN 或证书。默认关闭远程访问。
-
-**会话何时能收到消息？** 原 Agent 正在等待时，新反馈可以直接返回当前会话。会话停止期间，已发送的反馈留在电脑的 SQLite 收件箱里。恢复原会话后读取 `inkproof inbox` 就能继续。InkProof 不会自行唤醒已关闭的会话，也不会启动另一个模型代为处理。
-
-## 用两条虚构意见试用
-
-在仓库根目录运行以下命令。第一次建好通道后，重启只需运行第二行。
+有 Python 3.10 或更高版本就能试。无需安装依赖、登录 AI 账号或准备自己的文稿。
 
 ```sh
-inkproof -w .inkproof-example relay "第四章 · 讨论" --items examples/relay.json
-inkproof -w .inkproof-example serve
+git clone https://github.com/wind127/InkProof.git
+cd InkProof
+python -m examples.preview
 ```
 
-打开终端给出的完整链接，在一条意见下提问或留言。让原 Agent 在同一目录运行 `inkproof -w .inkproof-example inbox`，按[收发约定](docs/relay.md)发回答复。示例无需论文文件、API 密钥或模型服务。命令找不到时可用 `python -m inkproof` 替代 `inkproof`。
+也可以[下载源码 ZIP](https://github.com/wind127/InkProof/archive/refs/heads/main.zip)，解压后在仓库根目录运行最后一行。系统使用 `python3` 时请替换命令中的 `python`。
 
-## 分工与记录
+在**电脑浏览器**打开终端打印的完整链接，保留 `#` 及其后面的内容。第 1 条可对照「6%」与「6 分」，试着通过或退回。切到第 2、3 条，试着提问或写下自己的要求。试玩使用预填记录，只在本机运行，不会自动回信。按 Ctrl+C 退出并清除临时记录。
 
-| 谁 | 负责什么 |
+## 离开电脑后，怎么接着改？
+
+- **不用反复交代背景。** 每个问题都有自己的原文、意见和回复。原会话继续使用已有对话、项目规则与工具。InkProof 只收发工作区选出的内容。
+- **下车前没写完，稍后接着写。** 草稿按条目暂存在当前标签页。切换网络后，页面先检查电脑是否已经收到，再补发点过发送的消息。同一条有新回复时，先请你核对。
+- **一眼看清哪句话动了。** 工作区发回修改前后文本时，页面标出增删。你可以针对这一版退回重改，之前的要求和每一轮结果都留在原处。
+
+同样的流程也适合核对[产品文案](docs/relay-feedback.png)、[查看文案改动](docs/relay-result.png)，或讨论代码和实验记录。Word、LaTeX、Markdown 或 PDF 的读取、修改和验证由原工作区负责。
+
+## 接入原会话
+
+在电脑上进入 InkProof 源码目录，运行 `python -m pip install .`。接着在你的项目目录新建一条通道。请确保终端与 Agent 都能运行同一环境的 `inkproof`。
+
+```sh
+inkproof -w .inkproof-review relay "第四章审阅"
+```
+
+**选择一个入口，保持电脑和服务在线。** 新建通道只需一次，重启时沿用原目录，重新运行对应的服务命令。
+
+| 在哪里审阅 | 在电脑上运行 |
 | --- | --- |
-| 原 AI 工作区 | 使用已有对话、项目规则、Skills 和资料，理解问题，按授权改文件并验证结果 |
-| InkProof | 保存消息，按问题组织上下文，展示差异和收件状态，将反馈原文传回 |
-| 作者 | 提问、表达观点、限定范围、决定是否接受或退回 |
+| 本机浏览器 | `inkproof -w .inkproof-review serve --port 0`，打开终端给出的完整链接 |
+| 同一可信 Wi-Fi | `inkproof -w .inkproof-review serve --lan --pair --qr`，先按[配对指南](docs/pairing.md)核验证书 |
+| 手机流量或其他 Wi-Fi | 先在电脑上[安装可选的 Tailscale Funnel 组件](docs/remote.md)，再运行 `inkproof -w .inkproof-review serve --remote --remote-page` |
 
-- **发出前**，草稿按条目暂存在当前浏览器标签页。清理浏览器数据或关闭标签页可能丢失草稿。
-- **切换网络时**，保留原标签页。点过发送的消息会在恢复连接后先核对再补发。编辑待发消息或点「停止重试」会取消后续补发。若同一条意见有新进展，请核对后重新发送。
-- **发出后**，消息写入电脑的 `inkproof.sqlite3`。「工作区已收」表示 Agent 已确认接收。实际处理进度以它后续发来的答复、计划和结果为准。
-- **换设备或中断后**，重新打开同一通道可回看记录。用 `inkproof status` 读全部消息，`inkproof report 讨论.md` 另存记录。请妥善保管目录、证书和配对凭据，避免将私密内容提交到 Git。
+远程访问默认关闭。启用后，手机用系统相机扫码，在常用浏览器点「配对并打开」，收藏打开后的 HTTPS 首页。手机无需安装 App、VPN 或证书。配对码只能使用一次，浏览器授权最长 90 天，可在电脑端撤销。
 
-中转模式只接触工作区选择发送的内容。既可以讨论 Word、LaTeX、Markdown 和 PDF 的片段，也可以讨论代码、设计或实验记录。页面中的差异、编译结果和验证说明由原工作区提供，InkProof 不会自行核验文件和实验。
+**把下面这段话交给已经了解项目的 Codex 会话。** 其他能执行命令和读写 JSON 的 Agent 也可以使用[收发协议](docs/relay.md)。
 
-## 已有版本
-
-原有文档工作区、配对和记录继续可用。`inkproof init`、`inkproof demo`、`serve --codex` 以及导出修订副本的操作见[兼容文档模式](docs/document-mode.md)。中转模式请使用独立目录创建，保留原工作区即可。
-
-[产品设计与收发协议](docs/relay.md) · [手机配对](docs/pairing.md) · [跨网络访问](docs/remote.md) · [文档模式评测](docs/evaluation.md)
-
-## 开发与验证
-
-```sh
-python -m pip install -e ".[test,browser]"
-python -m pytest -q
-python scripts/evaluate.py --json reports/evaluation.json
-python -m playwright install chromium
-python scripts/browser_check.py
-python scripts/relay_browser_check.py
+```text
+先运行 inkproof guide。使用当前项目里的 .inkproof-review 通道，
+后续命令都在子命令前加 -w .inkproof-review。
+请评审第四章，逐条发来原文、问题和建议，等我在手机上回复。
+在本会话运行 inkproof -w .inkproof-review inbox --wait 300 收件。
+收到疑问先答复，只按我明确同意的范围修改。
+改完核验，用 result 发回修改前后原文和核验说明，等我验收。
 ```
 
-测试和评测全部使用合成数据。浏览器检查也可使用已安装的 Edge，运行 `python scripts/browser_check.py --channel msedge`。贡献时请为行为变更附上可复现用例，使用匿名合成数据。
+**消息发出后，什么时候会改？** 原会话正在等消息时，可以直接接着处理。「工作区已收」代表收件确认，实际进度看后续答复和结果。若会话已停止，反馈会留在电脑的 SQLite 收件箱。恢复原会话后运行 `inkproof -w .inkproof-review inbox` 即可继续。InkProof 不会自行唤醒会话或另开模型任务。
 
-[MIT 许可证](LICENSE)
+## 记录和隐私
+
+已送达的讨论保存在电脑上，可用 `inkproof -w .inkproof-review status` 回看。未发送的草稿可能随标签页关闭或浏览器数据清理而丢失。工作区和导出的记录包含明文，请勿公开或提交到 Git。
+
+<details>
+<summary>查看设备、撤销授权和导出本轮记录</summary>
+
+在相同项目目录另开终端。撤销时将 `设备ID` 换成第一行列出的对应值。
+
+```sh
+inkproof -w .inkproof-review devices
+inkproof -w .inkproof-review revoke 设备ID
+inkproof -w .inkproof-review report .inkproof-review/讨论记录.md
+```
+
+远程入口使用公开域名，未配对的浏览器只能看到配对界面。请勿分享一次性链接、密钥或二维码。需要停用远程入口时，运行 `inkproof -w .inkproof-review stop-remote`。详见[远程访问和隐私边界](docs/remote.md)。
+
+</details>
+
+## 继续了解
+
+- [接入协议与多轮示例](docs/relay.md) · [手机配对与设备管理](docs/pairing.md) · [跨网络访问](docs/remote.md)
+- [兼容文档模式](docs/document-mode.md) · [支持格式与限制](docs/formats.md) · [文档模式评测](docs/evaluation.md)
+- [参与开发和测试](CONTRIBUTING.md) · [反馈问题](https://github.com/wind127/InkProof/issues) · [MIT 许可证](LICENSE)
+
+[![检查工作流](https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/wind127/InkProof/actions/workflows/checks.yml)

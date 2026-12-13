@@ -158,7 +158,7 @@ function showPairing() {
   $('#welcome').innerHTML = `<form id="pair-form" class="pairing">
     <div class="pair-host">${icon('lock')}${esc(location.host)}</div>
     <h1>配对这台设备</h1>
-    <p>配对后，改稿笺会记住这个浏览器 <strong>90 天</strong>。请只在自己的设备上配对。</p>
+    <p>配对后，InkProof 会记住这个浏览器 <strong>90 天</strong>。请只在自己的设备上配对。</p>
     <label for="device-label">设备名称 <span>（可选）</span></label>
     <input id="device-label" type="text" maxlength="32" autocomplete="off" value="${esc(labelDraft ?? device)}" placeholder="${device}">
     <p id="pair-error" role="alert" class="error"></p>
@@ -174,7 +174,7 @@ function scanAgain(message = '') {
   $('#welcome').innerHTML = `<form id="pair-help" class="pairing">
     <h1>扫码配对</h1>
     ${message ? `<p role="alert" class="error">${esc(message)}</p>` : ''}
-    <p>请扫描电脑上新生成的改稿笺配对码，选择「配对并打开」。</p>
+    <p>请扫描电脑上新生成的 InkProof 配对码，选择「配对并打开」。</p>
     <p class="pair-hint">${icon('pin')}<span>已经配对过？请在上次配对的浏览器中打开首页。微信和系统浏览器需要分别配对。</span></p>
     <button type="submit" class="outline">重新检查配对</button>
   </form>`;
@@ -227,7 +227,7 @@ async function connect() {
   } catch (error) {
     // Older HTTP servers know only the original fragment-token flow.
     if (location.protocol === 'http:' && [401, 404].includes(error.status)) session = {pairing: false};
-    else return retryConnection('暂时无法连接电脑，请检查网络和改稿笺服务后重试。');
+    else return retryConnection('暂时无法连接电脑，请检查网络和 InkProof 服务后重试。');
   }
   pairing = session.pairing === true;
   if (pairing) {

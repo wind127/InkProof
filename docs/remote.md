@@ -4,15 +4,16 @@
 
 ## 安装一次
 
-在可信的 InkProof 源码目录中操作。电脑需要 Python 3.10+、[Go](https://go.dev/dl/)（版本见 [go.mod](../funnel/go.mod)）和一个有权启用 Funnel 的 Tailscale 账号。Go 仅用于在电脑上编译这个可选组件。首次构建会下载依赖，预留几 GB 缓存空间。普通局域网用户无需执行以下命令。
+在可信的 InkProof 仓库根目录中操作。电脑需要 Python 3.10+、[Go](https://go.dev/dl/)（版本见 [go.mod](../funnel/go.mod)）和一个有权启用 Funnel 的 Tailscale 账号。Go 仅用于编译远程组件。首次构建会下载依赖，请预留几 GB 缓存空间。仅用局域网可跳过本页。
 
 Windows PowerShell
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install .
+.\.venv\Scripts\python.exe -m pip install .
 $env:CGO_ENABLED = "0"
 go -C funnel build -mod=readonly -tags=ts_omit_logtail -trimpath -ldflags="-s -w" -o ../.venv/Scripts/inkproof-funnel.exe .
+.\.venv\Scripts\Activate.ps1
 ```
 
 macOS 或 Linux
@@ -21,26 +22,27 @@ macOS 或 Linux
 python3 -m venv .venv
 .venv/bin/python -m pip install .
 CGO_ENABLED=0 go -C funnel build -mod=readonly -tags=ts_omit_logtail -trimpath -ldflags="-s -w" -o ../.venv/bin/inkproof-funnel .
+. .venv/bin/activate
 ```
 
-下文的 `inkproof` 在 Windows 可写成 `.venv\Scripts\inkproof.exe`，其他系统用 `.venv/bin/inkproof`。也可以先激活虚拟环境。Python 包不会自动下载或运行工作区内的可执行程序，远程组件必须位于该 Python 环境的脚本目录中。
+**每次新开终端**，回到仓库根目录，重复对应代码块的最后一行来激活 `.venv`。InkProof 只在当前 Python 环境的脚本目录查找远程组件。若无法激活，请将下文的 `inkproof` 换成 `.\.venv\Scripts\inkproof.exe`（Windows）或 `.venv/bin/inkproof`（macOS、Linux）。
 
 ## 首次连接
 
-先用两条虚构意见试用。已有中转目录时沿用原目录，只执行第二行。不能给兼容文档工作区或 `--codex` 开启远程访问。
+下面用两条虚构意见试用。已有中转通道时，跳过第一行，把下文的 `-w .inkproof-remote-example` 换成 `-w "原通道的绝对路径"`。远程访问仅支持中转模式，不能与 `--codex` 同用。
 
 ```sh
 inkproof -w .inkproof-remote-example relay "远程体验 · 虚构数据" --items examples/relay.json
 inkproof -w .inkproof-remote-example serve --remote --remote-page
 ```
 
-1. 在电脑浏览器中打开终端显示的本机文件 `.inkproof-remote-example/.inkproof-access/remote.html`。Windows 可按 Ctrl+O，粘贴文件的完整路径。不要把此文件上传或发送给他人。
+1. 在电脑浏览器中打开终端显示的本机文件 `remote.html`。Windows 可按 Ctrl+O，粘贴文件的完整路径。不要把此文件上传或发送给他人。
 2. 点「前往 Tailscale 授权」。确认节点名和终端中的 `inkproof-…` 一致后连接。仅登录管理控制台不会自动添加节点。需要设备审批时由网络管理员批准。回到本机连接页，如提示启用 HTTPS 和 Funnel，请读清授权范围再确认。首次授权和审批等待上限为 30 分钟。
 3. 回到本机连接页。证书就绪后，用手机系统相机扫描二维码，切换到常用浏览器，点「配对并打开」。请勿忽略证书警告。**每个码只能使用一次，10 分钟有效**。持有码的人可以抢先完成配对。
 4. 收藏手机当前的 HTTPS 首页，形如 `https://inkproof-xxxxxxxxxx.example-tail.ts.net/`，不含 `/pair/`。浏览器授权最长 90 天。清理网站数据、切换浏览器或使用无痕模式后可能需要再配对。局域网入口和远程入口分别配对。
 5. 让原工作区运行 `inkproof -w .inkproof-remote-example inbox --wait 300` 收取手机反馈，再按[收发约定](relay.md)回应。通道不读取其他文件，也不启动模型。原会话暂停时，已经送达的消息仍保存在电脑上。
 
-不想写入本机授权页面时可改用 `serve --remote --qr`。这会将授权链接和一次性配对码打印到终端，请关闭终端录屏和共享日志。
+不想写入本机授权页面时，把启动命令里的 `--remote-page` 换成 `--qr`。授权链接和一次性配对码会打印到终端，请关闭终端录屏和共享日志。
 
 ## 日常使用
 

@@ -35,7 +35,7 @@ def _packet(path):
 
 def parser():
     cli = argparse.ArgumentParser(
-        prog="inkproof", description="改稿笺 · 让原 AI 工作区与手机异步交换意见、反馈和结果"
+        prog="inkproof", description="InkProof 手机审阅台 · 在手机与原 AI 会话间收发意见和修改结果"
     )
     cli.add_argument("-w", "--workspace", help="工作区目录，常规默认 .inkproof，演示默认 .inkproof-demo")
     cli.add_argument("--round", help="校验评审轮次，防止用错工作区")
