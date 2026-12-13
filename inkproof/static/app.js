@@ -7,6 +7,9 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[char]);
 
 const paths = {
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',
+  search: 'M18 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M16 15l5 6',
+  save: 'M7 17H5a4 4 0 0 1 0-8 7 7 0 0 1 13-1 5 5 0 0 1 1 10h-2M9 16l3 3 5-6',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
   left: 'm15 6-6 6 6 6',
   right: 'm9 6 6 6-6 6',
@@ -85,6 +88,7 @@ async function request(path, data, signal) {
 }
 
 function resetWelcome() {
+  $('#masthead').classList.remove('on-paper');
   state = null;
   stopSessionCheck();
   selected = undo = null;
@@ -425,7 +429,11 @@ function renderJob() {
 function afterDecision(previousQueue, id) {
   const index = previousQueue.findIndex(row => row.id === id);
   const order = [...previousQueue.slice(index + 1), ...previousQueue.slice(0, index)];
-  const available = new Set(queue().filter(row => awaitsAuthor(row) || filter === 'later').map(row => row.id));
+  // A verification run should never slip into approvals for unreviewed text.
+  const phase = previousQueue[index] && status(previousQueue[index]);
+  const available = new Set(queue().filter(row =>
+    filter === 'later' || (awaitsAuthor(row) && (status(row) === 'verify') === (phase === 'verify'))
+  ).map(row => row.id));
   const next = order.find(row => available.has(row.id));
   return next?.id ?? unexpected()[0]?.id ?? null;
 }
@@ -457,7 +465,7 @@ async function act(data, mode = 'advance') {
     if (data.action === 'verify' && previousStatus === 'verify') {
       undo = {label: labels[data.verdict], data: {action: 'verify', id: row.id, verdict: 'pending', feedback: ''}};
     }
-    next = afterDecision(previousQueue, data.id);
+    next = data.action === 'dismiss' ? unexpected()[0]?.id ?? null : afterDecision(previousQueue, data.id);
     if (data.action === 'dismiss') flash('计划外改动已排除');
   }
   if (data.id != null) localNotes.delete(data.id);
@@ -468,8 +476,13 @@ async function act(data, mode = 'advance') {
 function navigation(rows, row) {
   const isIssue = row && !isExtra(row);
   const index = row ? rows.findIndex(entry => entry.id === row.id) : -1;
-  const label = !row ? '本轮进度' : (isIssue ? '评审意见' : '计划外改动');
+  const label = !row ? (state.items.length ? '本轮进度' : '开始评审')
+    : isIssue ? (row.draft ? '核对试改' : '评审意见') : '计划外改动';
   const steps = row ? `<span class="steps"><b>${index + 1}</b> / ${rows.length}</span>` : '';
+  if (!state.items.length) {
+    $('#navigation').innerHTML = '';
+    return;
+  }
   const bars = isIssue && rows.length <= 60 ? rows.map((entry, i) =>
     `<i class="${index === i ? 'now' : !awaitsAuthor(entry) && status(entry) !== 'later' ? 'done' : ''}"></i>`).join('') : '';
   $('#navigation').innerHTML = `<div class="measure nav-row">
@@ -483,8 +496,10 @@ function navigation(rows, row) {
 }
 
 function header() {
+  $('#masthead').classList.toggle('on-paper', !!state.items.length);
   $('#document').innerHTML = `${icon('file')}<span title="${esc(state.name)}">${esc(state.name)}</span>${state.demo ? '<strong>示例</strong>' : ''}`;
   $('#tools').innerHTML = button('refresh', icon('refresh'), 'bare', false, '刷新') +
+    button('records', icon('history') + '<span>记录</span>', 'bare records', false, '审阅记录与任务') +
     (state.demo ? button('codex', icon('play') + '<span>模拟试改</span>', 'outline', false, '模拟试改')
       : button('codex', icon('terminal') + '<span>Codex</span>', direct() ? 'outline direct' : 'outline', readOnly(), '交给 Codex')) +
     button('export', icon('export') + '<span>导出</span>', 'primary', conflict, '导出');
@@ -497,6 +512,7 @@ function pick(key, label, options, value) {
 }
 
 function queueBody(mobile = false) {
+  if (!state.items.length) return '';
   const locations = [...new Set(state.items.map(section))].map(loc => [loc, loc]);
   const states = statuses.filter(key => count(key)).map(key => [key, labels[key] + ' (' + count(key) + ')']);
   if (filter && !states.some(([key]) => key === filter)) states.push([filter, labels[filter] + ' (0)']);
@@ -510,19 +526,44 @@ function queueBody(mobile = false) {
       aria-current="${selected === row.id}">
       <span class="queue-top"><span>${esc(extra ? row.id + ' · ' + row.location : section(row))}</span>
       <span class="status ${key}">${label}</span></span>
-      <span class="queue-title">${esc(title)}</span></button>`;
+      <span class="queue-title">${esc(title)}</span>
+      ${extra ? '' : `<span class="queue-foot"><span class="priority ${row.severity}">${importance(row)}</span>${esc(row.id)}</span>`}
+      </button>`;
   };
   return `<div class="queue-heading">
     ${mobile ? '' : `<h2>评审意见 <small>${state.items.length}</small></h2>`}
     ${button('overview', icon('stats') + '本轮进度', 'link')}</div>
     ${mobile ? `<div class="file-name">${esc(state.name)}</div>` : ''}
+    <label class="find">${icon('search')}<input type="search" placeholder="查找意见、原文或批注" aria-label="查找意见、原文或批注"></label>
     <div class="filters">${pick('chapter', '全部章节', locations, chapter)}${pick('status', '全部状态', states, filter)}</div>
+    <div class="no-match" hidden>未找到相关意见</div>
     <div class="queue-scroll">
       ${rows.map(line).join('') || `<div class="empty">没有符合条件的意见${button('all', '清除筛选', 'link')}</div>`}
       ${state.extras.length ? `<h3 class="extra-head">${icon('warn')}计划外改动 <small>${state.extras.length}</small></h3>${state.extras.map(line).join('')}` : ''}
     </div>`;
 }
 
+
+function searchQueue(input) {
+  const container = input.closest('.sheet-body, #queue');
+  const q = input.value.trim().toLowerCase();
+  const byId = new Map([...state.items, ...state.extras].map(row => [row.id, row]));
+  let count = 0, extras = 0;
+  for (const el of container.querySelectorAll('.queue-item')) {
+    const row = byId.get(el.dataset.id);
+    const values = [row.id, row.title, row.location, row.before, row.reason, row.suggestion,
+      row.note, row.feedback, row.draft?.after, row.draft?.comment, row.after];
+    el.hidden = q && !values.some(v => v?.toLowerCase().includes(q));
+    if (!el.hidden) {
+      count++;
+      if (isExtra(row)) extras++;
+    }
+  }
+  const head = container.querySelector('.extra-head');
+  if (head) head.hidden = !extras;
+  container.querySelector('.no-match').hidden = !q || !!count;
+  container.querySelector('.queue-scroll').scrollTop = 0;
+}
 
 function extraAlert(row) {
   const n = unexpected().length;
@@ -553,10 +594,17 @@ function excerpt(row) {
         tag === 'insert' ? `<ins>${esc(text)}</ins>` : esc(text)).join('');
     }
   }
+  const changeSize = tag => draft.diff.reduce((n, [op, text]) => op === tag ? n + Array.from(text).length : n, 0);
+  const removed = draft && changeSize('delete');
+  const added = draft && changeSize('insert');
+  const summary = draft && comparison === 'diff' ? `<div class="legend">
+    ${removed ? `<span class="removed">删除 ${removed} 字</span>` : ''}
+    ${added ? `<span class="added">新增 ${added} 字</span>` : ''}
+    </div>` : '';
   return `<section class="excerpt">
     <div class="excerpt-head">${compare}${toggle}</div>
     <blockquote><span>${esc(prefix)}</span>${content}<span>${esc(suffix)}</span></blockquote>
-    ${draft && comparison === 'diff' ? '<div class="legend"><del>删除</del><ins>新增</ins></div>' : ''}
+    ${summary}
   </section>`;
 }
 
@@ -564,12 +612,15 @@ function note(heading, text, symbol, cls = '') {
   return text ? `<section class="note ${cls}"><h2>${icon(symbol)}${heading}</h2><p>${esc(text)}</p></section>` : '';
 }
 
+function importance(row) {
+  return ({critical: '关键', major: '重要', minor: '一般'})[row.severity] || '一般';
+}
+
 function issue(row) {
-  const severity = {critical: '关键问题', major: '重要', minor: '一般'};
   const s = status(row);
   const reasoning = note('评审理由', row.reason, 'message') + note('修改建议', row.suggestion, 'note');
   const details = row.draft
-    ? note('我的要求', row.note || row.suggestion, 'pin', 'mine') + excerpt(row) +
+    ? note(row.note ? '我的要求' : '已同意的建议', row.note || row.suggestion, 'pin', 'mine') + excerpt(row) +
       note('试改说明', row.draft.comment, 'message') +
       note('退回理由', row.feedback, 'undo') +
       `<details><summary>原评审意见</summary>${reasoning}${readOnly() ? '' : button('reset', '重新决定是否试改', 'link')}</details>`
@@ -577,7 +628,8 @@ function issue(row) {
   return `<div class="meta"><span class="place">${icon('pin')}${esc(row.location)}</span>
     <span class="status ${s}">${labels[s]}</span></div>
     <h1 tabindex="-1">${esc(row.title)}</h1>
-    <div class="identifier"><span class="level ${row.severity}"><i></i>${severity[row.severity]}</span>${esc(row.id)}</div>
+    <div class="identifier"><span class="level ${row.severity}"><i></i>${importance(row)}</span>${esc(row.id)}
+      ${button('item-history', icon('history') + '本条记录', 'link')}</div>
     ${details}`;
 }
 
@@ -612,19 +664,47 @@ function nextAction() {
     : button('codex', icon('terminal') + '复制给 Codex 的指令', 'primary');
 }
 
+function startReview() {
+  const auto = direct(), waiting = running();
+  const noResults = auto && !waiting && state.codex.status === 'done';
+  const title = waiting ? '正在评审论文' : noResults ? '本次没有可定位的意见' : '准备评审';
+  const description = waiting ? '可以暂时离开此页。请保持电脑开机，评审完成后回来查看。'
+    : noResults ? '请检查原稿及跳过原因。可以重新发起评审，也可以导入其他评审意见。'
+    : auto ? '确认后，电脑上的 Codex 会阅读全文。你可以逐条提出要求，再核对每一处修改。'
+    : '在电脑上把评审指令交给你的助手。导入结果后，刷新这里就能逐条审阅。';
+  const actions = waiting ? button('tasks', icon('time') + '查看任务进度', 'outline')
+    : button('codex', icon(auto ? 'play' : 'terminal') + (auto ? '请 Codex 评审' : '获取评审指令'), 'primary') +
+      (auto ? '' : button('refresh', icon('refresh') + '刷新', 'outline'));
+  return `<div class="start-panel">
+    <div class="manuscript">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <path d="M23 18 93 11 103 97 32 106Z" fill="#a3cfc5"/>
+        <path d="M18 15H90V108H18Z" fill="#fff" stroke="#68a99d" stroke-width="1.5"/>
+        <path d="M18 15H25V108H18Z" fill="#096456"/>
+        <path d="M34 30H65" stroke="#0b6258" stroke-width="5"/>
+        <path d="M34 43H80M34 50H72M34 70H77M34 77H62M34 93H72" stroke="#a0b9b7" stroke-width="2.5"/>
+        <path d="M32 60H77" stroke="#ffdb78" stroke-width="9"/>
+        <path d="M34 60H75" stroke="#9a7223" stroke-width="2"/>
+        <path d="M79 48H111V70H96L87 78V70H79Z" fill="#086457"/>
+        <path d="M88 59 93 64 103 54" fill="none" stroke="#fff" stroke-width="2.5"/>
+      </svg>
+      <div><div class="doc-type">${esc(state.name.split('.').pop().toUpperCase())} 文稿</div>
+        <strong>${esc(state.name)}</strong></div>
+    </div>
+    <h1 tabindex="-1">${title}</h1><p>${description}</p>
+    <div class="summary-actions">${actions}</div>
+    <div class="pathway">
+      <div>${icon('message')}<span><b>看评审</b>对照原文</span></div>${icon('right')}
+      <div>${icon('note')}<span><b>提要求</b>划定范围</span></div>${icon('right')}
+      <div>${icon('check')}<span><b>核对试改</b>逐条验收</span></div>
+    </div>
+    <p class="safety">${icon('lock')}原稿保持不变。只将你接受的修改写入副本。</p>
+  </div>`;
+}
+
 function overview() {
   if (conflict) return '<h1 tabindex="-1">本轮已暂停</h1><p>当前显示上次读取的内容。请核对电脑上的原稿后再继续。</p>';
-  if (!state.items.length) {
-    if (direct()) {
-      return running()
-        ? '<h1 tabindex="-1">正在评审论文</h1><p>请保持电脑上的改稿笺服务运行。稍后回到本页即可查看评审意见。</p>'
-        : `<h1 tabindex="-1">准备评审</h1><p>确认后，电脑上的 Codex 会读取论文全文。评审意见会自动出现在这里，供你逐条决定。</p>
-          <div class="summary-actions">${button('codex', icon('terminal') + '请 Codex 评审', 'primary')}</div>`;
-    }
-    return `<h1 tabindex="-1">准备评审</h1><p>在论文工作目录打开 Codex，粘贴下方指令。评审完成后，回到这里刷新查看意见。</p>
-      <div class="summary-actions">${button('codex', icon('terminal') + '获取评审指令', 'primary')}
-      ${button('refresh', icon('refresh') + '刷新', 'outline')}</div>`;
-  }
+  if (!state.items.length) return startReview();
   const drafts = state.items.filter(awaitsAI).length;
   const todo = state.items.filter(awaitsAuthor).length;
   const kept = count('accept');
@@ -636,7 +716,7 @@ function overview() {
     : kept ? `已接受 ${kept} 条试改。导出时只合并这些改动，原稿保持不变。`
     : '尚无已接受的试改。你可以重新决定，或导出本轮评审记录。';
   if (drafts) {
-    description = `有 ${drafts} 条意见等待试改。`;
+    description = (todo ? `还有 ${todo} 条等你处理，` : '') + `${drafts} 条意见等待试改。`;
     if (running()) description += '等待时可以浏览意见，任务结束后再更改决定。';
     else if (state.demo) description += '演示使用预设改文，请对照你的要求核对。';
     else if (direct()) description += '确认后由电脑上的 Codex 试改，改完自动进入核对。';
@@ -672,20 +752,27 @@ function controls(row) {
         button('return', icon('undo') + '退回重改', 'secondary') + button('keep', '保留原文', 'outline');
     } else {
       const next = s === 'reject' ? button('explain', icon('note') + (row.note ? '修改理由' : '补充理由'), 'secondary') : overviewButton;
+      if (!row.draft && awaitsAI(row)) layout = 'with-edit';
       actions = (awaitsAI(row) ? nextAction() : next) +
+        (!row.draft && awaitsAI(row) ? button('edit-note', icon('note') + (row.note ? '编辑要求' : '补充要求'), 'secondary') : '') +
         (row.draft ? button('recheck', '重新核对', 'outline') : button('reset', '重新决定', 'outline'));
     }
   }
   const previous = undo && !readOnly()
-    ? `<div class="undo"><span title="${esc(undo.data.id)}">${esc(undo.data.id)}</span> · ${undo.label}${button('undo', icon('undo') + '撤销', 'link')}</div>`
-    : `<span class="safe">${icon('lock')}原稿保持不变</span>`;
-  const progress = `<span class="progress">待决定 ${count('pending')}<i></i>待核对 ${count('verify')}<i></i>已接受 ${count('accept')}</span>`;
-  return `<div class="measure"><div class="audit">${previous}${button('overview', progress + icon('right'), 'link')}</div>
+    ? `<div class="undo"><span title="${esc(undo.data.id)}">${esc(undo.data.id)}</span>${undo.label}${button('undo', icon('undo') + '撤销', 'link')}</div>`
+    : `<span class="safe">${icon('save')}${conflict ? '已暂停' : '已存至电脑'}</span>`;
+  const shortcuts = ['pending', 'verify', 'accept'].map(key =>
+    `<button type="button" data-action="filter" data-key="${key}" class="shortcut ${key}"
+       ${count(key) ? '' : 'disabled'}>${labels[key]} <b>${count(key)}</b></button>`).join('');
+  if (!state.items.length) return '';
+  return `<div class="measure"><div class="audit">${previous}
+    <div class="progress">${shortcuts}${button('overview', icon('stats'), 'bare', false, '查看本轮进度')}</div></div>
     ${actions ? `<div class="actions ${layout}">${actions}</div>` : ''}</div>`;
 }
 
 function render() {
   const row = current();
+  $('#workspace').classList.toggle('start', !state.items.length);
   header();
   renderJob();
   $('#queue').innerHTML = small.matches ? '' : queueBody();
@@ -722,6 +809,123 @@ function queueSheet() {
   $('#sheet [aria-current="true"]')?.scrollIntoView({block: 'nearest'});
 }
 
+const when = value => {
+  if (!value || !Number.isFinite(Date.parse(value))) return '';
+  return new Date(value).toLocaleString('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+};
+
+function recordTabs(tasks) {
+  return `<div class="record-tabs" role="group" aria-label="记录类型">
+    <button type="button" data-action="records" aria-pressed="${!tasks}">变更记录</button>
+    <button type="button" data-action="tasks" aria-pressed="${tasks}">Codex 任务</button>
+  </div>`;
+}
+
+function eventMarkup(entry, single) {
+  const row = state.items.find(r => r.id === entry.id);
+  const after = entry.after != null ? `<p class="revision">${esc(entry.after) || '删除此处原文'}</p>` : '';
+  const note = entry.note && !entry.feedback && !after ? `<p>作者留言　${esc(entry.note)}</p>` : '';
+  const jump = !single && row
+    ? `<button type="button" class="jump" data-action="jump" data-id="${esc(row.id)}">
+        <span>${esc(row.title)}</span>${icon('right')}</button>` : '';
+  return `<li data-version="${entry.version}">
+    <div class="stamp"><span>v${entry.version}</span>${esc(when(entry.time))}</div>
+    <strong>${single ? '' : esc(entry.id) + '　'}${esc(entry.event)}</strong>
+    ${jump}${note}${after}
+    ${entry.comment ? `<p>试改说明　${esc(entry.comment)}</p>` : ''}
+    ${entry.feedback ? `<p>退回理由　${esc(entry.feedback)}</p>` : ''}</li>`;
+}
+
+async function records(id = '', offset = 0) {
+  const params = new URLSearchParams({version: state.version, offset});
+  if (id) params.set('id', id);
+  const previous = $('#sheet .timeline');
+  let page;
+  try {
+    page = await (await request('history?' + params)).json();
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    return openSheet('审阅记录', `${recordTabs(false)}
+      <p>${esc(error.message)}</p>
+      <div class="record-bottom">${button('refresh', icon('refresh') + '刷新并查看评审', 'outline')}</div>`, 'records');
+  }
+  const rows = page.entries.map(entry => eventMarkup(entry, !!id)).join('');
+  if (!offset) {
+    const description = id
+      ? `<p class="subject">${esc(id)}　${esc(current()?.title)}</p>` : recordTabs(false);
+    openSheet(id ? '本条记录' : '审阅记录', `${description}
+      <div class="record-meta"><span>${icon('save')}${id ? '已保存至电脑' : `${state.items.length} 条意见已保存至电脑`}</span>${page.total} 条变更</div>
+      <ol class="timeline"></ol>
+      ${!page.total ? '<p class="empty">提交决定或试改后，可以在这里回看。</p>' : ''}
+      <div class="record-bottom">${id ? button('records', '查看全部记录', 'link') :
+        button('report', icon('file') + '下载评审记录', 'outline')}</div>`, 'records');
+  } else if (!sheet.open || previous !== $('#sheet .timeline')) return;
+  const list = $('#sheet .timeline');
+  list.insertAdjacentHTML('beforeend', rows);
+  $('#sheet .more')?.remove();
+  const next = offset + page.entries.length;
+  if (next < page.total) {
+    list.insertAdjacentHTML('afterend', `<button type="button" class="link more" data-action="more-records"
+      data-id="${esc(id)}" data-offset="${next}">查看更早的记录 ${icon('down')}</button>`);
+  }
+}
+
+function tasksMarkup(job) {
+  const taskName = kind => kind === 'review' ? '评审' : '试改';
+  const live = job.status === 'running' ? `<div class="live-task">${icon('time')}${esc(job.message)}</div>` : '';
+  const recent = (job.recent || []).map(entry => {
+    const done = entry.status === 'done';
+    const text = done ? `新增 ${entry.added} 条${entry.kind === 'review' ? '意见' : '试改'}` +
+      (entry.skipped ? `，跳过 ${entry.skipped} 条` : '') +
+      (entry.excluded ? `，隔离 ${entry.excluded} 处` : '') : '未导入本次结果';
+    return `<li><div class="stamp"><span>v${entry.version}</span>${esc(when(entry.ended))}</div>
+      <strong>${taskName(entry.kind)}<span class="result ${done ? '' : 'failed'}">${done ? '已完成' : '未完成'}</span></strong>
+      <p>${text} · 共 ${entry.batches} 批</p></li>`;
+  }).join('');
+  return live + (recent ? `<ol class="timeline jobs">${recent}</ol>` :
+    !live ? '<p class="empty">本轮暂无直连任务记录</p>' : '');
+}
+
+let taskTimer;
+function watchTasks(panel, snapshot = '') {
+  clearTimeout(taskTimer);
+  taskTimer = setTimeout(async () => {
+    if (!sheet.open || !panel.isConnected) return;
+    if (document.hidden || busy) return watchTasks(panel);
+    const controller = new AbortController();
+    const limit = setTimeout(() => controller.abort(), 10000);
+    try {
+      const job = await (await request('codex', null, controller.signal)).json();
+      if (!sheet.open || !panel.isConnected || busy) return;
+      const html = tasksMarkup(job);
+      if (snapshot !== html) {
+        panel.innerHTML = html;
+        snapshot = html;
+      }
+      $('#error').textContent = '';
+    } catch (error) {
+      if (!sheet.open || !panel.isConnected || busy) return;
+      if ([401, 403].includes(error.status)) return showError(error);
+      $('#error').textContent = '暂时无法查询任务，正在重试。';
+    } finally {
+      clearTimeout(limit);
+      if (sheet.open && panel.isConnected) watchTasks(panel, snapshot);
+    }
+  }, 5000);
+}
+
+async function tasks() {
+  const job = await (await request('codex')).json();
+  openSheet('审阅记录', `${recordTabs(true)}
+    <p class="history-help">此处显示电脑上最近 20 次直连任务的摘要。每批由 Codex 独立处理，桌面聊天里不会留下可续聊的会话。</p>
+    <div id="activities" aria-live="polite">${tasksMarkup(job)}</div>
+    <div class="record-bottom">${button('refresh', icon('refresh') + '刷新并查看评审', 'outline')}</div>`, 'records');
+  watchTasks($('#activities'), tasksMarkup(job));
+}
+sheet.addEventListener('close', () => { if (!sheet.open) clearTimeout(taskTimer); });
+
 function edit(type, row) {
   const custom = type === 'custom';
   const explain = type === 'explain';
@@ -753,8 +957,14 @@ function codex(manual = false) {
     const scope = review
       ? '将把这篇论文的<strong>全文</strong>发送给电脑上的 Codex 进行评审。'
       : `将向电脑上的 Codex 发送 <strong>${rows.length} 条待试改意见</strong>、相关原文和上下文、同段决定，以及你的要求、上次试改和退回理由。`;
-    const list = review ? '' : `<details class="job-list">
-        <summary>查看本次试改范围</summary><ol>${rows.map(row => `<li>${esc(row.title)}</li>`).join('')}</ol></details>`;
+    const shown = new Set(queue().map(row => row.id));
+    const outside = rows.filter(row => !shown.has(row.id)).length;
+    const list = review ? '' : `${outside ? `<p class="outside">全篇共 ${rows.length} 条，其中 ${outside} 条在当前筛选范围外。</p>` : ''}
+      <details class="job-list"${outside ? ' open' : ''}>
+        <summary>查看本次试改范围</summary><ol>${rows.map(row => `<li>
+          <b>${esc(row.id)}　${esc(section(row))}</b>${esc(row.title)}
+          ${row.note ? `<p>我的要求　${esc(row.note)}</p>` : ''}
+          ${row.feedback ? `<p>退回理由　${esc(row.feedback)}</p>` : ''}</li>`).join('')}</ol></details>`;
     return openSheet(`请 Codex ${task}`, `<p class="subject">${esc(state.name)}</p>
       <p>${scope}内容可能分批处理，会使用电脑上的 Codex 账号额度。</p>${list}
       <p class="job-note">原稿保持不变。${review ? '完成后自动显示评审意见。' : '完成后逐条核对，只有你接受的改动才会导出。'}</p>
@@ -816,6 +1026,13 @@ function handle(action, el) {
   switch (action) {
     case 'close': return sheet.close();
     case 'refresh': return refresh();
+    case 'records': return records();
+    case 'item-history': return records(row.id);
+    case 'more-records': return records(el.dataset.id, Number(el.dataset.offset));
+    case 'tasks': return tasks();
+    case 'jump':
+      chapter = filter = '';
+      return navigate(el.dataset.id);
     case 'queue': return queueSheet();
     case 'open': return navigate(el.dataset.id);
     case 'prev':
@@ -838,6 +1055,7 @@ function handle(action, el) {
       $(focus)?.focus({preventScroll: true});
       return;
     }
+    case 'edit-note': return edit('custom', row);
     case 'custom':
     case 'explain':
     case 'return': return edit(action, row);
@@ -845,7 +1063,7 @@ function handle(action, el) {
       const value = $('#input').value.trim();
       if (sheet.dataset.type === 'return') return verify('return', value);
       if (sheet.dataset.type === 'explain') return decide('reject', value, 'stay');
-      if (value) return decide('custom', value);
+      if (value) return decide('custom', value, ['agree', 'custom'].includes(status(row)) ? 'stay' : 'advance');
       $('#error').textContent = '请写下你的修改要求。';
       $('#input').focus();
       return;
@@ -880,6 +1098,7 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('input', event => {
+  if (event.target.matches('.find input')) searchQueue(event.target);
   if (event.target.id === 'input') {
     const text = localNotes.get(selected) || {};
     text[sheet.dataset.type] = event.target.value;

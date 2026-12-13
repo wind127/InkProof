@@ -1,10 +1,11 @@
-"""Pure review transitions. Only confirmed edits are ever passed to the document writer."""
+"""Review transitions. Only confirmed edits are ever passed to the document writer."""
 
 from __future__ import annotations
 
 import hashlib
 import re
 from copy import deepcopy
+from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from html import escape
 from pathlib import Path
@@ -21,6 +22,7 @@ DECISIONS = {
 VERDICTS = {"pending": "待核对", "accept": "已接受", "return": "退回重改", "keep": "保留原文"}
 MAX_ITEMS = 500
 MAX_SPAN = 4000
+HISTORY_PAGE_SIZE = 30
 
 
 class Conflict(ValueError):
@@ -253,16 +255,52 @@ def propose(state, data, packet):
 
 
 def _log(state, item, event):
+    draft = item.get("draft")
     state["history"].append(
         {
             "version": state["version"] + 1,
             "id": item["id"],
             "event": event,
-            "note": item["note"],
-            "feedback": item["feedback"],
-            "after": item["draft"]["after"] if item["draft"] else None,
+            "note": item.get("note", ""),
+            "feedback": item.get("feedback", ""),
+            "after": draft["after"] if draft else None,
+            "comment": draft["comment"] if draft and event == "提交试改" else "",
+            "time": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         }
     )
+
+
+def _history_entry(row):
+    # A later verdict may repeat the same draft. Keep its saved snapshot but
+    # only show the text on submission. An empty replacement means deletion.
+    submitted = row["event"] == "提交试改"
+    return {
+        "version": row["version"],
+        "id": row["id"],
+        "event": row["event"],
+        "note": row["note"],
+        "feedback": row["feedback"],
+        "after": row["after"] if submitted else None,
+        "comment": row.get("comment", "") if submitted else "",
+        "time": row.get("time"),
+    }
+
+
+def history(state, offset=0, item_id=None):
+    """Return a bounded page in reverse insertion order, including same-version batches."""
+    if type(offset) is not int or offset < 0:
+        raise ValueError("记录偏移量应为非负整数")
+    if item_id is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", item_id):
+        raise ValueError("记录编号无效")
+    total = 0
+    entries = []
+    for row in reversed(state["history"]):
+        if item_id is not None and row["id"] != item_id:
+            continue
+        if offset <= total < offset + HISTORY_PAGE_SIZE:
+            entries.append(_history_entry(row))
+        total += 1
+    return {"version": state["version"], "total": total, "entries": entries}
 
 
 def act(state, data, payload):
@@ -281,6 +319,7 @@ def act(state, data, payload):
         raise ValueError("找不到该条目")
     if action == "dismiss":
         row["dismissed"] = True
+        _log(new, row, "排除计划外改动")
     elif action == "decide":
         decision = _str(payload, "decision", 20)
         note = _str(payload, "note", 2000, optional=True).strip()
@@ -427,7 +466,18 @@ def report(state):
             f"{safe(x['before'])} → {safe(x['after'])}"
         ]
     lines += ["", "## 变更记录", ""]
-    for h in state["history"]:
-        text = "　".join(safe(h[k]) for k in ("event", "note", "feedback", "after") if h[k] is not None)
-        lines.append(f"- v{h['version']}　{h['id']}　{text}")
+    for row in state["history"]:
+        h = _history_entry(row)
+        parts = [f"- v{h['version']}", h["id"], safe(h["event"])]
+        if h["time"]:
+            parts.append(safe(h["time"]))
+        if h["note"]:
+            parts.append("作者 " + safe(h["note"]))
+        if h["feedback"]:
+            parts.append("反馈 " + safe(h["feedback"]))
+        if h["after"] is not None:
+            parts.append("试改 " + (safe(h["after"]) or "（删除选文）"))
+        if h["comment"]:
+            parts.append("说明 " + safe(h["comment"]))
+        lines.append("　".join(parts))
     return "\n".join(lines) + "\n"

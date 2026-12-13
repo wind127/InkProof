@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import secrets
 import threading
+from contextlib import suppress
+from datetime import datetime, timezone
 
 from . import engine
 from .store import Workspace
@@ -69,6 +71,10 @@ INSTRUCTIONS = {
 
 def _encode(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 def _batches(state, data, kind):
@@ -167,7 +173,11 @@ class CodexJobs:
 
     def status(self):
         with self.lock:
-            return self.job.copy()
+            recent = []
+            # Optional history cannot interrupt job polling or alter access to the review.
+            with suppress(Exception):
+                recent = self.desk.recent_activity()
+            return self.job | {"recent": recent}
 
     def state(self, version=None):
         with self.lock:
@@ -206,6 +216,7 @@ class CodexJobs:
                 raise ValueError("演示不能调用 Codex")
             batches = _batches(state, data, kind)
             title = "评审" if kind == "review" else "试改"
+            self.started = _utc_now()
             self.job.update(
                 status="running",
                 version=state["version"],
@@ -220,7 +231,7 @@ class CodexJobs:
             try:
                 worker.start()
             except RuntimeError as exc:
-                self.job.update(status="failed", message="无法启动任务")
+                self._finish(state, batches, "failed", "无法启动任务")
                 raise ValueError("无法启动任务") from exc
             return self.desk.present(state) | {"codex": self.status()}
 
@@ -228,18 +239,40 @@ class CodexJobs:
         with self.lock:
             self.closed = True
 
+    def _finish(
+        self, state, batches, status, message, *, version=None, added=0, skipped=None, excluded=0
+    ):
+        """Called under the job lock. Only the live job carries messages and skip reasons."""
+        if self.closed:
+            return
+        version = version if version is not None else state["version"]
+        self.job.update(status=status, message=message, version=version, skipped=skipped or [])
+        summary = {
+            "kind": self.job["kind"],
+            "status": status,
+            "started": self.started,
+            "ended": _utc_now(),
+            "batches": len(batches),
+            "version": version,
+            "added": added,
+            "skipped": len(self.job["skipped"]),
+            "excluded": excluded,
+        }
+        # Review changes have already committed. An unavailable history must
+        # never make the phone retry a successful task.
+        with suppress(Exception):
+            self.desk.record_activity(state["round"], summary)
+
     def _run(self, state, batches, kind, title):
         try:
             self._process(state, batches, kind, title)
         except ValueError as exc:
             with self.lock:
-                self.job.update(status="failed", message=str(exc)[:320] or "试改失败，请重试")
+                self._finish(state, batches, "failed", str(exc)[:320] or "试改失败，请重试")
         except Exception:
             # Do not leak CLI output, paths, or manuscript text on unexpected errors.
             with self.lock:
-                self.job.update(
-                    status="failed", message="任务未完成，请检查电脑上的 Codex 和工作区后重试"
-                )
+                self._finish(state, batches, "failed", "任务未完成，请检查电脑上的 Codex 和工作区后重试")
 
     def _process(self, state, batches, kind, title):
         runner = self.runner
@@ -279,6 +312,7 @@ class CodexJobs:
                 return
             new = self.desk.update(commit, packet)
             added = len(packet[key])
+            excluded = 0
             if review:
                 message = f"评审完成，新增 {added} 条意见" if added else "本次没有可定位的评审意见"
             else:
@@ -288,4 +322,13 @@ class CodexJobs:
                     message += f"，另有 {excluded} 处已隔离"
             if skipped:
                 message += f"。跳过 {len(skipped)} 条。{skipped[0]['id']} · {skipped[0]['reason'][:140]}"
-            self.job.update(status="done", message=message, version=new["version"], skipped=skipped)
+            self._finish(
+                state,
+                batches,
+                "done",
+                message,
+                version=new["version"],
+                added=added - excluded,
+                skipped=skipped,
+                excluded=excluded,
+            )

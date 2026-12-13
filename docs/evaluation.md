@@ -16,6 +16,8 @@ python scripts/evaluate.py --json reports/evaluation.json
 
 ## 手机配对回归
 
+`python -m pytest tests/test_read_history.py tests/test_activity.py` 检查旧工作区兼容、按条回看、多次试改、历史分页、版本冲突、任务摘要重启后可读，以及保存摘要失败时避免重复提交。浏览器脚本另外检查手机编辑已提交要求、记录跳转、搜索和进度筛选。跨设备用例通过两个隔离的浏览器环境访问同一服务，模拟模型回复，验证电脑可看到手机发起试改并自动更新任务状态。
+
 `python -m pytest tests/test_pairing*.py` 在支持文件名展开的终端中运行配对测试。也可以用 `python -m pytest -k pairing`。这些测试覆盖证书复用与错配、并发兑换、重放、过期、设备撤销、跨源写入拦截、重启续用、旧访问码隔离，以及模拟 Codex 的试改与验收导出。HTTPS 接口测试只信任本轮临时签发的证书。
 
 安装浏览器依赖后运行 `python scripts/browser_check.py`。浏览器测试在两个隔离的临时环境中访问回环地址，检查配对前保密、点击后才授权、重新打开、跨浏览器重放、断网保留草稿、撤销后清空页面。此测试不修改系统证书信任设置，无法代替真机对局域网可达性和证书信任的检查。配对回归与下方 48 项评测分别计数。

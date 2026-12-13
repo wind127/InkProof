@@ -42,6 +42,21 @@ def capture(page, screenshots, name):
         page.screenshot(path=screenshots / (name + ".png"), animations="disabled")
 
 
+def check_history(page, server, item_id=None):
+    """Compare the displayed timeline with the saved edits, including same-version batches."""
+    press(page, "item-history" if item_id else "records")
+    timeline = page.locator("#sheet .timeline")
+    expect(timeline).to_be_visible()
+    expect(timeline).to_contain_text("提交试改")
+    state, _ = server.workspace.read()
+    versions = [
+        row["version"] for row in reversed(state["history"]) if item_id is None or row["id"] == item_id
+    ]
+    shown = [int(v) for v in re.findall(r"(?:[vV]|版本)\s*(\d+)", timeline.inner_text())]
+    assert shown == versions, (shown, versions)
+    return timeline
+
+
 def demo_flow(page, server, screenshots, device):
     page.goto(server.link())
     capture(page, screenshots, device + "-review")
@@ -68,10 +83,17 @@ def demo_flow(page, server, screenshots, device):
     capture(page, screenshots, device + "-diff")
     expect(page.locator("#reading")).to_contain_text(note)
     expect(page.locator("blockquote del")).to_have_text("显著")
+    expect(page.locator(".legend")).to_have_text("删除 2 字")
+    timeline = check_history(page, server, "R1")
+    expect(timeline).to_contain_text(note)
+    expect(timeline).not_to_contain_text("因果")
+    press(page, "close")
     page.locator('[data-view="after"]').click()
     expect(page.locator("blockquote")).not_to_contain_text("显著")
     page.locator('[data-view="diff"]').click()
     press(page, "accept")
+    expect(page.locator("#reading")).to_contain_text("已同意的建议")
+    expect(page.locator("#reading")).not_to_contain_text("我的要求")
     press(page, "return")
     page.locator("#input").fill("再压缩一句")
     press(page, "save")
@@ -79,6 +101,12 @@ def demo_flow(page, server, screenshots, device):
     press(page, "dismiss")
     page.reload()
     loaded(page)
+    timeline = check_history(page, server)
+    expect(timeline).to_contain_text(note)
+    expect(timeline).to_contain_text("再压缩一句")
+    if device == "phone":
+        capture(page, screenshots, "phone-history")
+    press(page, "close")
     press(page, "export")
     with page.expect_download() as download:
         press(page, "download")
@@ -94,6 +122,62 @@ def demo_flow(page, server, screenshots, device):
         page.locator('#sheet [data-id="R4"]').click()
         expect(page.locator("#reading h1")).to_contain_text("配置")
         loaded(page)
+
+
+def edit_note_flow(page, server, screenshots, device):
+    """Editing a saved condition should not reset it or write a version on cancel."""
+    page.goto(server.link())
+    loaded(page)
+    initial = "删掉“显著”。"
+    updated = "只删掉“显著”，两个数值都保留。"
+    press(page, "custom")
+    page.locator("#input").fill(initial)
+    press(page, "save")
+    expect(page.locator("#sheet")).not_to_be_visible()
+    saved, _ = server.workspace.read()
+    assert saved["items"][0]["note"] == initial
+
+    def reopen():
+        press(page, "queue")
+        search = page.locator("#sheet input[type=search]")
+        search.fill("没有对应的意见")
+        expect(page.locator("#sheet .no-match")).to_be_visible()
+        search.fill("显著")
+        expect(page.locator("#sheet .queue-item:visible")).to_have_count(1)
+        search.fill("")
+        expect(page.locator("#sheet .queue-item:visible")).to_have_count(4)
+        page.locator('#sheet [data-id="R1"]').click()
+        expect(page.locator("#sheet")).not_to_be_visible()
+        loaded(page)
+        press(page, "edit-note")
+
+    reopen()
+    expect(page.locator("#input")).to_have_value(initial)
+    page.locator("#input").fill(updated)
+    press(page, "save")
+    expect(page.locator("#sheet")).not_to_be_visible()
+    edited, _ = server.workspace.read()
+    assert edited["version"] == saved["version"] + 1
+    assert edited["items"][0]["decision"] == "custom" and edited["items"][0]["note"] == updated
+
+    reopen()
+    expect(page.locator("#input")).to_have_value(updated)
+    page.locator("#input").fill("未提交的改动")
+    press(page, "close")
+    expect(page.locator("#sheet")).not_to_be_visible()
+    expect(page.locator("#reading")).to_contain_text(updated)
+    cancelled, _ = server.workspace.read()
+    assert cancelled["version"] == edited["version"]
+    assert cancelled["items"][0]["note"] == updated
+    press(page, "queue")
+    page.locator("#sheet input[type=search]").fill("两个数值")
+    expect(page.locator("#sheet .queue-item:visible")).to_have_count(1)
+    press(page, "close")
+    page.locator('#controls [data-key="pending"]').click()
+    expect(page.locator("#reading h1")).to_contain_text("因果")
+    press(page, "records")
+    page.locator("#sheet .jump").first.click()
+    expect(page.locator("#reading")).to_contain_text(updated)
 
 
 def live_flow(page, server, screenshots, device):
@@ -147,7 +231,7 @@ def direct_flow(page, server, screenshots, device):
                     }
                 ]
             }
-        if not gate.wait(15):
+        if not gate.wait(30):
             raise RuntimeError("test did not release the job")
         return {
             "changes": [{"id": "R1", "after": "本次实验结果提升。", "comment": "限定适用范围。"}],
@@ -156,7 +240,7 @@ def direct_flow(page, server, screenshots, device):
 
     server.jobs.runner = respond
     page.goto(server.link())
-    loaded(page)
+    capture(page, screenshots, "direct-start")
     press(page, "codex")
     expect(page.locator("#sheet")).to_contain_text("全文")
     press(page, "close")
@@ -170,6 +254,13 @@ def direct_flow(page, server, screenshots, device):
     press(page, "codex")
     expect(page.locator("#sheet")).to_contain_text("1 条待试改")
     capture(page, screenshots, device + "-confirm")
+    # A second authorized browser can watch phone tasks without starting any.
+    desktop = page.context.browser.new_page(viewport={"width": 1280, "height": 800})
+    desktop.goto(server.link())
+    loaded(desktop)
+    press(desktop, "records")
+    press(desktop, "tasks")
+    expect(desktop.locator("#activities")).to_contain_text("评审")
     try:
         press(page, "run-codex")
         expect(page.locator("#job-status")).to_contain_text("正在试改")
@@ -177,15 +268,95 @@ def direct_flow(page, server, screenshots, device):
         loaded(page)
         expect(page.locator("#job-status")).to_contain_text("正在试改")
         expect(button(page, "accept")).not_to_be_visible()
+        expect(desktop.locator("#activities")).to_contain_text("正在试改", timeout=10000)
     finally:
         gate.set()
     expect(page.locator("blockquote ins")).to_have_text("本次实验", timeout=10000)
+    expect(desktop.locator("#activities .result")).to_have_count(2, timeout=10000)
+    capture(desktop, screenshots, "desktop-tasks")
+    press(desktop, "close")
+    press(desktop, "records")
+    expect(desktop.locator("#sheet")).to_contain_text("刷新")
+    press(desktop, "tasks")
+    expect(desktop.locator("#activities .result")).to_have_count(2)
+    desktop.close()
     assert len(calls) == 2 and "只加“本次实验”" in calls[-1]
+    capture(page, screenshots, "direct-result")
     press(page, "accept")
+    timeline = check_history(page, server)
+    expect(timeline).to_contain_text("只加“本次实验”")
+    press(page, "tasks")
+    tasks = page.locator("#sheet")
+    expect(tasks).to_contain_text("评审")
+    expect(tasks).to_contain_text("试改")
+    expect(tasks).to_contain_text(re.compile("已完成.*已完成", re.S))
+    press(page, "close")
     press(page, "export")
     with page.expect_download() as download:
         press(page, "download")
     assert download.value.path().read_bytes() == "本次实验结果提升。".encode()
+
+
+def history_flow(page, server, screenshots, device):
+    """Check pagination and disclose work beyond the current chapter before sending."""
+    desk = server.workspace
+    calls = []
+    server.jobs.runner = lambda *args: calls.append(args)
+    reviews = [
+        dict(
+            id="R1",
+            block="L1",
+            before="结果",
+            section="结果分析",
+            title="范围",
+            reason="过宽",
+            suggestion="限定范围",
+        ),
+        dict(
+            id="R2",
+            block="L1",
+            before="提升",
+            section="讨论",
+            title="幅度",
+            reason="无数据",
+            suggestion="补说明",
+        ),
+    ]
+    state = desk.update(engine.add_reviews, {"version": 1, "reviews": reviews})
+    for index in range(32):
+        state = desk.update(
+            engine.act,
+            dict(
+                action="decide",
+                version=state["version"],
+                id="R1",
+                decision="custom",
+                note=f"要求 {index}",
+            ),
+        )
+    state = desk.update(
+        engine.act,
+        dict(action="decide", version=state["version"], id="R2", decision="agree"),
+    )
+    page.goto(server.link())
+    loaded(page)
+    press(page, "records")
+    expect(page.locator(".timeline li")).to_have_count(30)
+    press(page, "more-records")
+    expect(page.locator(".timeline li")).to_have_count(len(state["history"]))
+    expect(button(page, "more-records")).not_to_be_visible()
+    press(page, "close")
+    press(page, "queue")
+    page.locator('#sheet [data-pick="chapter"]').select_option("结果分析")
+    page.locator('#sheet [data-id="R1"]').click()
+    loaded(page)
+    press(page, "codex")
+    expect(page.locator(".outside")).to_contain_text("1 条在当前筛选范围外")
+    expect(page.locator(".job-list li:visible")).to_have_count(2)
+    expect(page.locator(".job-list")).to_contain_text("要求 31")
+    expect(page.locator(".job-list")).to_contain_text("讨论")
+    press(page, "close")
+    assert not calls and desk.read()[0]["version"] == state["version"]
 
 
 def pairing_flow(browser, root):
@@ -302,14 +473,16 @@ def main():
             ("small", 320, 640, demo_flow),
             ("live", 375, 700, live_flow),
             ("direct", 360, 740, direct_flow),
+            ("edit-note", 390, 844, edit_note_flow),
+            ("history", 360, 740, history_flow),
         ]:
             desk = Workspace(Path(tmp) / name)
-            if flow is demo_flow:
+            if flow in (demo_flow, edit_note_flow):
                 desk.init(*demo())
             else:
                 data = source.read_bytes()
                 desk.init(engine.create(source.name, data, []), data, source)
-            with ReviewServer(desk, port=0, codex=flow is direct_flow) as server:
+            with ReviewServer(desk, port=0, codex=flow in (direct_flow, history_flow)) as server:
                 worker = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
                 worker.start()
                 page = browser.new_page(

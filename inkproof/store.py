@@ -13,6 +13,8 @@ from pathlib import Path
 from .engine import Conflict, public
 
 MAX_DOC = 40 * 1024 * 1024
+ACTIVITY_LIMIT = 20
+_ACTIVITY_FIELDS = "kind, status, started, ended, batches, version, added, skipped, excluded"
 
 
 def read_source(path: Path):
@@ -58,10 +60,49 @@ class Workspace:
             except FileExistsError:
                 pass
 
-    def _connect(self):
+    def _connect(self, timeout=8):
         if not self.file.is_file():
             raise ValueError("没有找到工作区，请先运行 inkproof init 或 inkproof demo")
-        return sqlite3.connect(self.file.as_uri() + "?mode=rw", uri=True, timeout=8)
+        return sqlite3.connect(self.file.as_uri() + "?mode=rw", uri=True, timeout=timeout)
+
+    def recent_activity(self):
+        """Read completed tasks only. Older workspaces have no table until the first write."""
+        with closing(self._connect(timeout=0.2)) as db:
+            db.row_factory = sqlite3.Row
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='codex_activity'").fetchone():
+                return []
+            rows = db.execute(
+                f"SELECT {_ACTIVITY_FIELDS} FROM codex_activity ORDER BY rowid DESC LIMIT ?",
+                (ACTIVITY_LIMIT,),
+            )
+            return [dict(row) for row in rows]
+
+    def record_activity(self, round_id, summary):
+        """Keep summaries separate from the versioned review and never store model text."""
+        with closing(self._connect(timeout=0.5)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute("SELECT record FROM desk").fetchone()
+            if not current or json.loads(current[0]).get("round") != round_id:
+                return
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS codex_activity (
+                    kind TEXT NOT NULL CHECK(kind IN ('review','revise')),
+                    status TEXT NOT NULL CHECK(status IN ('done','failed')),
+                    started TEXT NOT NULL, ended TEXT NOT NULL, batches INTEGER NOT NULL,
+                    version INTEGER NOT NULL, added INTEGER NOT NULL,
+                    skipped INTEGER NOT NULL, excluded INTEGER NOT NULL
+                )"""
+            )
+            db.execute(
+                f"INSERT INTO codex_activity ({_ACTIVITY_FIELDS}) "
+                "VALUES (:kind, :status, :started, :ended, :batches, :version, :added, :skipped, :excluded)",
+                summary,
+            )
+            db.execute(
+                "DELETE FROM codex_activity WHERE rowid NOT IN "
+                "(SELECT rowid FROM codex_activity ORDER BY rowid DESC LIMIT ?)",
+                (ACTIVITY_LIMIT,),
+            )
 
     def _read(self, db):
         row = db.execute("SELECT record,source,sample FROM desk").fetchone()

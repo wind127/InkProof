@@ -68,6 +68,7 @@ def parser():
     for cmd, title in [("reviews", "追加评审意见"), ("propose", "导入 AI 的试改候选")]:
         sub.add_parser(cmd, help=title).add_argument("file", help="JSON 文件路径，- 表示标准输入")
     sub.add_parser("status", help="查看评审状态 JSON")
+    sub.add_parser("tasks", help="在电脑上查看本轮最近 20 次已结束的 Codex 直连任务")
     sub.add_parser("prompt", help="打印下一步可交给 Codex 的指令")
     sub.add_parser("report", help="输出 Markdown 审阅记录").add_argument("output", nargs="?", type=Path)
     sub.add_parser("export", help="另存已接受的修改，不覆盖已有文件").add_argument("output", type=Path)
@@ -149,6 +150,22 @@ def run(args):
         print(f"v{state['version']} · 共 {len(state['items'])} 条意见 · 本次隔离 {rejected} 处")
         for item in state["extras"][len(old["extras"]) :]:
             print(item["id"], item["reason"])
+        return
+    if cmd == "tasks":
+        if args.round:
+            desk.read()
+        rows = desk.recent_activity()
+        if not rows:
+            print("本轮暂无已结束的 Codex 直连任务")
+        for row in rows:
+            ended = datetime.fromisoformat(row["ended"]).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+            name = "评审" if row["kind"] == "review" else "试改"
+            detail = (
+                f"已完成　新增 {row['added']} 条　跳过 {row['skipped']} 条　隔离 {row['excluded']} 处"
+                if row["status"] == "done"
+                else "未完成，未导入结果"
+            )
+            print(f"{ended}　v{row['version']}　{name}　{detail}")
         return
     state, data = desk.read()
     if cmd in ("context", "status"):

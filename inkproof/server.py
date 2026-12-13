@@ -188,6 +188,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(403, {"error": "此工作区未开启 Codex 直连"})
                 return self.reply(202, jobs.start(payload))
             return self.reply(200, jobs.act(payload))
+        if self.command == "GET" and route == "/api/history":
+            params = parse_qs(url.query, max_num_fields=4, keep_blank_values=True)
+            if params.keys() - {"version", "offset", "id"} or any(len(v) != 1 for v in params.values()):
+                raise ValueError("记录查询参数重复或无效")
+            version = params.get("version", [""])[0]
+            offset = params.get("offset", ["0"])[0]
+            if not re.fullmatch(r"[0-9]{1,19}", version):
+                raise ValueError("请指定要查看的版本")
+            if not re.fullmatch(r"[0-9]{1,19}", offset):
+                raise ValueError("记录偏移量应为非负整数")
+            state, _ = desk.read(int(version))
+            return self.reply(200, engine.history(state, int(offset), params.get("id", [None])[0]))
         if self.command == "GET" and route in ("/api/state", "/api/export", "/api/report"):
             params = parse_qs(url.query, max_num_fields=4, keep_blank_values=True)
             version = int(params["version"][0]) if "version" in params else None
