@@ -40,6 +40,10 @@ const sheet = $('#sheet');
 const small = matchMedia('(max-width: 840px)');
 let state, selected, undo, token, toastTimer;
 let chapter = '', filter = '', expanded = false, comparison = 'diff', busy = false;
+let pollTimer, polling = false, checkingStart = false, disconnected = false, conflict = false;
+const direct = () => state?.codex?.enabled && !state.demo;
+const running = () => direct() && (checkingStart || state.codex.status === 'running');
+const readOnly = () => running() || conflict;
 const localNotes = new Map();
 
 const labels = {
@@ -64,9 +68,9 @@ function flash(message) {
   toastTimer = setTimeout(() => { el.textContent = ''; }, 3200);
 }
 
-async function request(path, data) {
+async function request(path, data, signal) {
   const response = await fetch('/api/' + path, {
-    method: data ? 'POST' : 'GET', cache: 'no-store', redirect: 'error',
+    method: data ? 'POST' : 'GET', cache: 'no-store', redirect: 'error', signal,
     headers: {Authorization: 'Bearer ' + token, ...(data ? {'Content-Type': 'application/json'} : {})},
     body: data ? JSON.stringify(data) : undefined,
   });
@@ -79,6 +83,8 @@ async function request(path, data) {
 
 function login(error = '') {
   state = null;
+  clearTimeout(pollTimer);
+  checkingStart = disconnected = conflict = false;
   localNotes.clear();
   sheet.close();
   $('#workspace').hidden = true;
@@ -120,13 +126,24 @@ async function perform(task) {
 }
 
 function firstTask() {
+  if (direct() && state.codex.kind === 'revise' && state.codex.status === 'done') {
+    const change = state.items.find(row => status(row) === 'verify');
+    if (change) return change.id;
+  }
   return state.items.find(awaitsAuthor)?.id ?? unexpected()[0]?.id ?? null;
 }
 
 async function refresh() {
+  loadSession(await (await request('state')).json());
+}
+
+function loadSession(nextState, background = false) {
   const previous = state?.version;
   const old = state && current();
-  state = await (await request('state')).json();
+  const waiting = running();
+  const targets = waiting ? new Set(state.items.filter(awaitsAI).map(row => row.id)) : null;
+  state = nextState;
+  checkingStart = disconnected = conflict = false;
   try { sessionStorage.setItem('inkproof.token', token); } catch { /* session only */ }
   sheet.close();
   $('#workspace').hidden = false;
@@ -135,10 +152,125 @@ async function refresh() {
   if (previous !== state.version) undo = null;
   let next = selected;
   if (!current() || !old || (awaitsAI(old) && !current().draft)) next = firstTask();
+  if (waiting && !running() && state.codex?.status === 'done') {
+    next = state.items.find(row => targets.has(row.id) && status(row) === 'verify')?.id ?? firstTask();
+    chapter = filter = '';
+  }
   if (!queue().some(row => row.id === next)) chapter = filter = '';
   if (!state.items.length && !state.extras.length) next = null;
   navigate(next);
-  if (previous != null) flash(previous === state.version ? '已是最新内容' : '已更新评审内容');
+  schedulePoll();
+  if (waiting && !running() && state.codex?.status === 'done') {
+    flash(state.codex.skipped?.length ? 'Codex 已完成，请查看跳过原因' : state.codex.message || 'Codex 已完成，请逐条核对');
+  } else if (!background && previous != null) {
+    flash(previous === state.version ? '已是最新内容' : '已更新评审内容');
+  }
+}
+
+// A lost POST response is ambiguous. Reconnect with GET only so the same
+// author confirmation can never launch a second job.
+function schedulePoll(delay = 1500) {
+  clearTimeout(pollTimer);
+  if (running() && !document.hidden && !polling) pollTimer = setTimeout(pollJob, delay);
+}
+
+async function pollJob() {
+  if (!running() || document.hidden || polling) return;
+  if (busy) return schedulePoll();
+  polling = true;
+  const snapshot = state;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const job = await (await request('codex', null, controller.signal)).json();
+    if (state !== snapshot || busy) return;
+    if (job.status === 'running') {
+      const changed = disconnected || checkingStart || job.jobId !== state.codex.jobId ||
+        job.message !== state.codex.message;
+      checkingStart = disconnected = false;
+      state.codex = job;
+      if (changed) renderJob();
+      return;
+    }
+    const updated = await (await request('state', null, controller.signal)).json();
+    if (state !== snapshot || busy) return;
+    const unknown = checkingStart && job.jobId === state.codex.jobId;
+    loadSession(updated, true);
+    if (unknown && !running()) flash('未检测到新任务，请核对后再试');
+  } catch (error) {
+    if (state !== snapshot || busy) return;
+    if (error.status === 401 || error.status === 403) return showError(error);
+    if (error.status === 409) {
+      // The task has finished, but its source may have changed. Never
+      // continue polling or accept decisions against this stale manuscript.
+      checkingStart = disconnected = false;
+      conflict = true;
+      state.codex = {...state.codex, status: 'failed', message: error.message};
+      sheet.close();
+      render();
+      return;
+    }
+    disconnected = true;
+    renderJob();
+  } finally {
+    clearTimeout(timeout);
+    polling = false;
+    schedulePoll(disconnected ? 3000 : 1500);
+  }
+}
+
+async function startJob() {
+  if (!direct() || readOnly() || !sheet.open || sheet.dataset.type !== 'confirm-codex') return;
+  const kind = state.items.length ? 'revise' : 'review';
+  if (kind === 'revise' && !state.items.some(awaitsAI)) return;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  let result;
+  try {
+    result = await (await request('codex', {version: state.version, kind}, controller.signal)).json();
+  } catch (error) {
+    if (error.status) {
+      if (error.status === 409) $('#sheet [data-action=run-codex]').disabled = true;
+      throw error;
+    }
+    checkingStart = true;
+    disconnected = true;
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (result) state = result;
+  undo = null;
+  if (!running() && state.codex.status === 'done') chapter = filter = '';
+  navigate(running() ? null : firstTask());
+  schedulePoll();
+}
+
+function renderJob() {
+  const host = $('#job-status');
+  if (!direct()) {
+    host.textContent = '';
+    return;
+  }
+  const job = state.codex;
+  const task = job.kind === 'review' ? '评审' : '试改';
+  if (!running() && job.status === 'done' && job.skipped?.length) {
+    host.innerHTML = `<details class="job-skipped"><summary>Codex 跳过 ${job.skipped.length} 条，查看原因</summary>
+      <ul>${job.skipped.map(row => `<li><strong>${esc(row.id)}</strong> ${esc(row.reason)}</li>`).join('')}</ul></details>`;
+    return;
+  }
+  const failed = job.status === 'failed' && !running();
+  let text = '';
+  if (running()) {
+    text = disconnected
+      ? '正在重新连接电脑，任务不会重复提交'
+      : job.message || `Codex 正在${task}，完成后自动显示结果`;
+  } else if (failed) {
+    text = job.message || `Codex ${task}失败，请检查电脑上的 Codex。`;
+  }
+  const retry = failed && !conflict && (!state.items.length || state.items.some(awaitsAI));
+  host.innerHTML = text ? `<div class="job-bar${failed ? ' failed' : ''}"><div class="measure">
+    ${failed ? icon('warn') : '<i aria-hidden="true"></i>'}<span>${esc(text)}</span>
+    ${retry ? button('codex', '重试', 'link') : ''}</div></div>` : '';
 }
 
 // Move only within the chosen subset. A filtered list can shrink after a decision.
@@ -151,6 +283,7 @@ function afterDecision(previousQueue, id) {
 }
 
 async function act(data, mode = 'advance') {
+  if (readOnly()) return;
   const row = current();
   const previousQueue = queue();
   const previousStatus = row && !isExtra(row) && status(row);
@@ -181,6 +314,7 @@ async function act(data, mode = 'advance') {
   }
   if (data.id != null) localNotes.delete(data.id);
   navigate(next);
+  schedulePoll();
 }
 
 function navigation(rows, row) {
@@ -204,8 +338,8 @@ function header() {
   $('#document').innerHTML = `${icon('file')}<span title="${esc(state.name)}">${esc(state.name)}</span>${state.demo ? '<strong>示例</strong>' : ''}`;
   $('#tools').innerHTML = button('refresh', icon('refresh'), 'bare', false, '刷新') +
     (state.demo ? button('codex', icon('play') + '<span>模拟试改</span>', 'outline', false, '模拟试改')
-      : button('codex', icon('terminal') + '<span>Codex</span>', 'outline', false, '交给 Codex')) +
-    button('export', icon('export') + '<span>导出</span>', 'primary', false, '导出');
+      : button('codex', icon('terminal') + '<span>Codex</span>', direct() ? 'outline direct' : 'outline', readOnly(), '交给 Codex')) +
+    button('export', icon('export') + '<span>导出</span>', 'primary', conflict, '导出');
 }
 
 function pick(key, label, options, value) {
@@ -290,7 +424,7 @@ function issue(row) {
     ? note('我的要求', row.note || row.suggestion, 'pin', 'mine') + excerpt(row) +
       note('试改说明', row.draft.comment, 'message') +
       note('退回理由', row.feedback, 'undo') +
-      `<details><summary>原评审意见</summary>${reasoning}${button('reset', '重新决定是否试改', 'link')}</details>`
+      `<details><summary>原评审意见</summary>${reasoning}${readOnly() ? '' : button('reset', '重新决定是否试改', 'link')}</details>`
     : excerpt(row) + reasoning + note(s === 'reject' ? '不同意的理由' : '我的要求', row.note, 'pin', 'mine');
   return `<div class="meta"><span class="place">${icon('pin')}${esc(row.location)}</span>
     <span class="status ${s}">${labels[s]}</span></div>
@@ -323,13 +457,22 @@ function extra(row) {
 }
 
 function nextAction() {
+  if (readOnly()) return '';
+  if (direct()) return button('codex', icon('terminal') + '请 Codex 试改', 'primary');
   return state.demo
     ? button('simulate', icon('play') + '模拟生成试改', 'primary')
     : button('codex', icon('terminal') + '复制给 Codex 的指令', 'primary');
 }
 
 function overview() {
+  if (conflict) return '<h1 tabindex="-1">本轮已暂停</h1><p>当前显示上次读取的内容。请核对电脑上的原稿后再继续。</p>';
   if (!state.items.length) {
+    if (direct()) {
+      return running()
+        ? '<h1 tabindex="-1">正在评审论文</h1><p>请保持电脑上的改稿笺服务运行。稍后回到本页即可查看评审意见。</p>'
+        : `<h1 tabindex="-1">准备评审</h1><p>确认后，电脑上的 Codex 会读取论文全文。评审意见会自动出现在这里，供你逐条决定。</p>
+          <div class="summary-actions">${button('codex', icon('terminal') + '请 Codex 评审', 'primary')}</div>`;
+    }
     return `<h1 tabindex="-1">准备评审</h1><p>在论文工作目录打开 Codex，粘贴下方指令。评审完成后，回到这里刷新查看意见。</p>
       <div class="summary-actions">${button('codex', icon('terminal') + '获取评审指令', 'primary')}
       ${button('refresh', icon('refresh') + '刷新', 'outline')}</div>`;
@@ -340,16 +483,19 @@ function overview() {
   const stats = statuses.filter(count).map(key =>
     `<button type="button" data-action="filter" data-key="${key}"><span class="status ${key}">${labels[key]}</span>
       <b>${count(key)}</b>${icon('right')}</button>`).join('');
-  const heading = todo ? '本轮进度' : drafts ? '可以试改了' : kept ? '已核对试改' : '本轮进度';
-  const description = drafts
-    ? (state.demo
-      ? `有 ${drafts} 条意见等待试改。演示使用预设改文，请对照你的要求核对。`
-      : `有 ${drafts} 条意见等待试改。把指令交给 Codex，完成后刷新这里。`)
-    : todo ? `还有 ${todo} 条意见等你处理。`
+  const heading = todo || running() ? '本轮进度' : drafts ? '可以试改了' : kept ? '已核对试改' : '本轮进度';
+  let description = todo ? `还有 ${todo} 条意见等你处理。`
     : kept ? `已接受 ${kept} 条试改。导出时只合并这些改动，原稿保持不变。`
     : '尚无已接受的试改。你可以重新决定，或导出本轮评审记录。';
+  if (drafts) {
+    description = `有 ${drafts} 条意见等待试改。`;
+    if (running()) description += '等待时可以浏览意见，任务结束后再更改决定。';
+    else if (state.demo) description += '演示使用预设改文，请对照你的要求核对。';
+    else if (direct()) description += '确认后由电脑上的 Codex 试改，改完自动进入核对。';
+    else description += '把指令交给 Codex，完成后刷新这里。';
+  }
   return `<h1 tabindex="-1">${heading}</h1><p>${description}</p>
-    <div class="summary-actions">${todo ? button('resume', '继续处理' + icon('right'), 'primary') : ''}
+    <div class="summary-actions">${todo && !running() ? button('resume', '继续处理' + icon('right'), 'primary') : ''}
     ${drafts ? nextAction() : ''}
     ${kept && !drafts ? button('export', icon('export') + '导出修订稿', 'primary') : ''}</div>
     <h2>全部意见 <small>${state.items.length}</small></h2><div class="stats">${stats}</div>
@@ -360,7 +506,9 @@ function overview() {
 function controls(row) {
   let actions = '', layout = '';
   const overviewButton = button('overview', icon('stats') + '本轮进度', 'outline');
-  if (row && isExtra(row)) {
+  if (readOnly()) {
+    actions = row ? overviewButton : '';
+  } else if (row && isExtra(row)) {
     actions = !row.dismissed ? button('dismiss', icon('tick') + '确认排除', 'primary') : overviewButton;
   } else if (row) {
     const s = status(row);
@@ -380,7 +528,7 @@ function controls(row) {
         (row.draft ? button('recheck', '重新核对', 'outline') : button('reset', '重新决定', 'outline'));
     }
   }
-  const previous = undo
+  const previous = undo && !readOnly()
     ? `<div class="undo"><span title="${esc(undo.data.id)}">${esc(undo.data.id)}</span> · ${undo.label}${button('undo', icon('undo') + '撤销', 'link')}</div>`
     : `<span class="safe">${icon('lock')}原稿保持不变</span>`;
   const progress = `<span class="progress">待决定 ${count('pending')}<i></i>待核对 ${count('verify')}<i></i>已接受 ${count('accept')}</span>`;
@@ -391,6 +539,7 @@ function controls(row) {
 function render() {
   const row = current();
   header();
+  renderJob();
   $('#queue').innerHTML = small.matches ? '' : queueBody();
   navigation(row && isExtra(row) ? state.extras : queue(), row);
   $('#notice').innerHTML = extraAlert(row);
@@ -436,11 +585,12 @@ function edit(type, row) {
     <label for="input">${title}${custom ? '' : '（选填）'}</label>
     <textarea id="input" rows="4" maxlength="2000" placeholder="${hint}">${esc(value)}</textarea>
     <div class="sheet-actions">${button('close', '取消', 'outline')}
-    ${button('save', custom ? '确认试改' : explain ? '保存理由' : '确认退回', 'primary')}</div>`, type);
+    ${button('save', custom ? '保存要求' : explain ? '保存理由' : '确认退回', 'primary')}</div>`, type);
   $('#input').focus();
 }
 
-function codex() {
+function codex(manual = false) {
+  if (readOnly()) return;
   if (state.demo) {
     const n = state.items.filter(awaitsAI).length;
     return openSheet('模拟试改', n
@@ -448,6 +598,22 @@ function codex() {
       : '<p>当前没有等待试改的意见。请先同意至少一条试改，或退回已有试改。</p>', 'demo');
   }
   const canCopy = !state.items.length || state.items.some(awaitsAI);
+  if (direct() && !manual && canCopy) {
+    const rows = state.items.filter(awaitsAI);
+    const review = !state.items.length;
+    const task = review ? '评审' : '试改';
+    const scope = review
+      ? '将把这篇论文的<strong>全文</strong>发送给电脑上的 Codex 进行评审。'
+      : `将向电脑上的 Codex 发送 <strong>${rows.length} 条待试改意见</strong>、相关原文和上下文、同段决定，以及你的要求、上次试改和退回理由。`;
+    const list = review ? '' : `<details class="job-list">
+        <summary>查看本次试改范围</summary><ol>${rows.map(row => `<li>${esc(row.title)}</li>`).join('')}</ol></details>`;
+    return openSheet(`请 Codex ${task}`, `<p class="subject">${esc(state.name)}</p>
+      <p>${scope}内容可能分批处理，会使用电脑上的 Codex 账号额度。</p>${list}
+      <p class="job-note">原稿保持不变。${review ? '完成后自动显示评审意见。' : '完成后逐条核对，只有你接受的改动才会导出。'}</p>
+      <div class="sheet-actions">${button('close', '取消', 'outline')}
+      ${button('run-codex', '确认' + task, 'primary')}</div>
+      ${button('manual', '改用复制指令', 'link')}`, 'confirm-codex');
+  }
   openSheet('交给 Codex', `<p>${canCopy
     ? '复制这段指令，发给电脑上当前论文工作目录中的 Codex。完成后刷新评审。'
     : esc(state.prompt)}</p>
@@ -551,6 +717,8 @@ function handle(action, el) {
     case 'recheck': return verify('pending', '', 'stay');
     case 'simulate': return act({action: 'simulate'});
     case 'codex': return codex();
+    case 'run-codex': return startJob();
+    case 'manual': return codex(true);
     case 'copy': return copy();
     case 'export': return exportSheet();
     case 'report':
@@ -598,6 +766,10 @@ small.addEventListener('change', () => {
   if (sheet.open && sheet.dataset.type === 'queue') sheet.close();
   if (state) $('#queue').innerHTML = small.matches ? '' : queueBody();
 });
+
+document.addEventListener('visibilitychange', () => schedulePoll(0));
+window.addEventListener('pageshow', () => schedulePoll(0));
+window.addEventListener('online', () => schedulePoll(0));
 
 document.addEventListener('submit', event => {
   event.preventDefault();

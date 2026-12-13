@@ -1,4 +1,4 @@
-"""Local single-user review UI. The HTTP surface cannot run a model or write source files."""
+"""Single-user review UI. Codex jobs require explicit opt-in at server startup."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from . import engine
+from .automation import CodexJobs
 from .store import Workspace
 
 STATIC = Path(__file__).parent / "static"
@@ -30,10 +31,15 @@ MAX_JSON = 32 * 1024
 
 
 class ReviewServer(ThreadingHTTPServer):
-    def __init__(self, workspace: Workspace, host="127.0.0.1", port=8787):
+    def __init__(self, workspace: Workspace, host="127.0.0.1", port=8787, *, codex=False, runner=None):
         self.workspace = workspace
+        self.jobs = CodexJobs(workspace, codex, runner)
         self.token = secrets.token_urlsafe(32)
         super().__init__((host, port), Handler)
+
+    def server_close(self):
+        self.jobs.close()
+        super().server_close()
 
     def link(self, host=None):
         return f"http://{host or self.server_address[0]}:{self.server_port}/#token={self.token}"
@@ -90,17 +96,24 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(provided, f"Bearer {self.server.token}".encode()):
             return self.reply(401, {"error": "请使用本次启动时显示的完整链接或访问码"})
         desk = self.server.workspace
-        if self.command == "POST" and route == "/api/action":
+        jobs = self.server.jobs
+        if self.command == "GET" and route == "/api/codex":
+            return self.reply(200, jobs.status())
+        if self.command == "POST" and route in ("/api/action", "/api/codex"):
             if self.headers.get_content_type() != "application/json":
                 return self.reply(415, {"error": "请提交 JSON"})
             payload = json.loads(body.decode())
-            return self.reply(200, desk.present(desk.update(engine.act, payload)))
+            if route == "/api/codex":
+                if not jobs.status()["enabled"]:
+                    return self.reply(403, {"error": "此工作区未开启 Codex 直连"})
+                return self.reply(202, jobs.start(payload))
+            return self.reply(200, jobs.act(payload))
         if self.command == "GET" and route in ("/api/state", "/api/export", "/api/report"):
             params = parse_qs(url.query, max_num_fields=4, keep_blank_values=True)
             version = int(params["version"][0]) if "version" in params else None
-            s, data = desk.read(version)
             if route == "/api/state":
-                return self.reply(200, desk.present(s))
+                return self.reply(200, jobs.state(version))
+            s, data = desk.read(version)
             if route == "/api/report":
                 return self.reply(
                     200,
@@ -144,9 +157,11 @@ def addresses():
     )
 
 
-def serve(desk, host, port, qr):
+def serve(desk, host, port, qr, codex=False):
     desk.read()
-    with ReviewServer(desk, host, port) as httpd:
+    with ReviewServer(desk, host, port, codex=codex) as httpd:
+        if httpd.jobs.status()["enabled"]:
+            print("Codex 直连已开启。持有链接的人可以发起评审和试改，使用本机 Codex 登录与额度。")
         network = host != "127.0.0.1"
         if network:
             print("仅限可信网络。HTTP 未加密。持有链接的人可以更改决定、查看评审和下载完整修订稿。")

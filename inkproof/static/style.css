@@ -102,7 +102,8 @@ svg { flex: none; display: block; }
 #document:empty { border: none; }
 #document span, .queue-top > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #document strong { background: var(--mint); color: var(--pine); border-radius: 5px; padding: 1px 7px; flex: none; font-size: 12px; }
-#tools { margin-left: auto; gap: 12px; }
+#tools { margin-left: auto; gap: 12px; flex: none; white-space: nowrap; }
+#tools .direct { color: var(--pine); background: var(--mint); border-color: transparent; }
 
 #workspace { display: grid; grid-template-columns: clamp(315px, 28vw, 410px) minmax(0, 1fr); flex: 1; min-height: 0; }
 #queue, main, dialog[data-type=queue] .sheet-body { display: flex; flex-direction: column; min-height: 0; }
@@ -163,6 +164,31 @@ small { font-size: .84em; margin-left: 3px; color: var(--muted); font-weight: 50
 .track i { flex: 1; background: var(--line); height: 3px; }
 .track .done { background: #8fc7b9; }
 .track .now { background: var(--pine); }
+
+.job-bar { background: var(--mint); color: var(--pine); padding-inline: var(--pad); }
+.job-bar .measure {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px;
+}
+.job-bar span { padding-block: 9px; max-height: 18vh; overflow-y: auto; white-space: pre-wrap; }
+.job-bar i {
+  width: 15px; height: 15px; flex: none; border: 2px solid currentColor; border-right-color: transparent;
+  border-radius: 50%; animation: waiting 1s linear infinite;
+}
+@keyframes waiting { to { transform: rotate(360deg); } }
+.job-bar.failed { color: var(--warning); background: var(--warm); }
+.job-bar .link { flex: none; color: inherit; margin-left: auto; }
+.job-skipped { background: var(--warm); margin: 0; border: none; padding: 0 var(--pad); }
+.job-skipped summary, .job-skipped ul { max-width: var(--width); margin: 0 auto; }
+.job-skipped summary { min-height: 44px; color: var(--warning); padding-block: 11px; }
+.job-skipped ul { font-size: 14px; padding: 0 2px 12px 20px; max-height: 22vh; overflow-y: auto; }
+.job-skipped li + li { margin-top: 8px; }
+.job-skipped strong { margin-right: 6px; }
+.job-list { padding: 0; margin: 0; border: none; }
+.job-list ol { max-height: 20vh; overflow-y: auto; font-size: 14px; margin: 8px 0; padding-left: 26px; }
+.job-list li + li { margin-top: 6px; }
+.job-note { color: var(--pine); font-size: 14px; }
+dialog[data-type=confirm-codex] .sheet-body { padding-bottom: 10px; }
+dialog[data-type=confirm-codex] .link { display: flex; margin: 6px auto 0; }
 
 #scroll { flex: 1; min-height: 0; overflow-y: auto; padding: clamp(22px, 4.5vh, 52px) var(--pad) 30px; }
 .notice {
@@ -293,6 +319,10 @@ dialog[data-type=queue] .filters { margin-top: 0; }
   #tools { gap: 0; }
   #tools button { height: 44px; width: 42px; padding: 0; border: none; background: transparent; color: var(--pine); }
   #tools .icon { width: 20px; height: 20px; }
+  #tools .direct { width: auto; padding: 0 8px; height: 38px; font-size: 13px; }
+  #tools .direct span { display: inline; }
+  #tools .direct .icon { display: none; }
+  .job-bar .measure { font-size: 13px; gap: 7px; }
   .nav-row { min-height: 51px; gap: 4px; }
   .nav-row .mobile { margin-left: -3px; }
   .arrows { margin-right: -10px; }
@@ -352,4 +382,5 @@ dialog[data-type=queue] .filters { margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
+  .job-bar i { animation: none; }
 }

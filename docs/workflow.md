@@ -35,6 +35,8 @@ inkproof -w .inkproof-example report review-log.md
 
 ## 接入 Codex 或其他助手
 
+以下是手动模式。要免复制、自动接收结果，请参阅[直连设置](codex.md)。
+
 打开网页的「交给 Codex」即可复制本轮指令。也可以在命令行使用 `inkproof prompt`。生成的命令用 `-w` 指定目录，用 `--round` 校验本轮标识，以防在另一份论文中运行。AI 与程序的约定如下。
 
 ### 第一次读取和评审

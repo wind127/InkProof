@@ -6,7 +6,7 @@ import argparse
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -125,6 +125,67 @@ def live_flow(page, server, screenshots, device):
     assert download.value.path().read_bytes() == "本文结果提升。".encode()
 
 
+def direct_flow(page, server, screenshots, device):
+    """Use the real local bridge and browser polling, substituting only the model."""
+    gate = Event()
+    calls = []
+
+    def respond(prompt, schema):
+        calls.append(prompt)
+        if "reviews" in schema["properties"]:
+            return {
+                "reviews": [
+                    {
+                        "block": "L1",
+                        "before": "结果提升。",
+                        "severity": "major",
+                        "title": "研究范围是否明确？",
+                        "reason": "范围不明确",
+                        "suggestion": "限定为本次实验。",
+                    }
+                ]
+            }
+        if not gate.wait(15):
+            raise RuntimeError("test did not release the job")
+        return {
+            "changes": [{"id": "R1", "after": "本次实验结果提升。", "comment": "限定适用范围。"}],
+            "skipped": [],
+        }
+
+    server.jobs.runner = respond
+    page.goto(server.link())
+    loaded(page)
+    press(page, "codex")
+    expect(page.locator("#sheet")).to_contain_text("全文")
+    press(page, "close")
+    assert not calls
+    press(page, "codex")
+    press(page, "run-codex")
+    expect(page.locator("#reading h1")).to_have_text("研究范围是否明确？", timeout=10000)
+    press(page, "custom")
+    page.locator("#input").fill("只加“本次实验”")
+    press(page, "save")
+    press(page, "codex")
+    expect(page.locator("#sheet")).to_contain_text("1 条待试改")
+    capture(page, screenshots, device + "-confirm")
+    try:
+        press(page, "run-codex")
+        expect(page.locator("#job-status")).to_contain_text("正在试改")
+        page.reload()
+        loaded(page)
+        expect(page.locator("#job-status")).to_contain_text("正在试改")
+        expect(button(page, "accept")).not_to_be_visible()
+    finally:
+        gate.set()
+    expect(page.locator("blockquote ins")).to_have_text("本次实验", timeout=10000)
+    assert len(calls) == 2 and "只加“本次实验”" in calls[-1]
+    press(page, "accept")
+    press(page, "export")
+    with page.expect_download() as download:
+        press(page, "download")
+    assert download.value.path().read_bytes() == "本次实验结果提升。".encode()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", help="e.g. msedge or chrome")
@@ -139,6 +200,7 @@ def main():
             ("phone", 390, 844, demo_flow),
             ("small", 320, 640, demo_flow),
             ("live", 375, 700, live_flow),
+            ("direct", 360, 740, direct_flow),
         ]:
             desk = Workspace(Path(tmp) / name)
             if flow is demo_flow:
@@ -146,7 +208,7 @@ def main():
             else:
                 data = source.read_bytes()
                 desk.init(engine.create(source.name, data, []), data, source)
-            with ReviewServer(desk, port=0) as server:
+            with ReviewServer(desk, port=0, codex=flow is direct_flow) as server:
                 worker = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
                 worker.start()
                 page = browser.new_page(

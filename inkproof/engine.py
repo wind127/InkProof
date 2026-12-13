@@ -337,7 +337,7 @@ def context(state, data, full=False):
         task = {k: v for k, v in item.items() if k != "draft"}
         task["previous"] = item["draft"]["after"] if item["draft"] else None
         task["related"] = [
-            {k: r[k] for k in ("id", "before", "decision", "note", "verdict")}
+            {k: r[k] for k in ("id", "title", "before", "suggestion", "decision", "note", "verdict")}
             for r in state["items"]
             if r is not item and item["block"] == r["block"]
         ]

@@ -47,6 +47,10 @@ def parser():
         group.add_argument("--lan", action="store_true", help="允许可信局域网内的手机访问")
         group.add_argument("--host", default="127.0.0.1", help="指定本机监听地址")
         web.add_argument("--qr", action="store_true", help="在终端显示访问二维码")
+        if command == "serve":
+            web.add_argument(
+                "--codex", action="store_true", help="允许网页确认后调用本机 Codex CLI 评审和试改"
+            )
     ctx = sub.add_parser("context", help="将待试改任务输出为 JSON")
     ctx.add_argument("--full", action="store_true", help="同时输出原稿各段（未导入评审时默认开启）")
     for cmd, title in [("reviews", "追加评审意见"), ("propose", "导入 AI 的试改候选")]:
@@ -87,7 +91,13 @@ def run(args):
                 raise ValueError("演示不能使用真实论文的工作区")
         if not 0 <= args.port <= 65535:
             raise ValueError("端口须为 0 到 65535")
-        serve(desk, "0.0.0.0" if args.lan else args.host, args.port, args.qr)
+        serve(
+            desk,
+            "0.0.0.0" if args.lan else args.host,
+            args.port,
+            args.qr,
+            codex=cmd == "serve" and args.codex,
+        )
         return
     if cmd in ("reviews", "propose"):
         packet = _packet(args.file)

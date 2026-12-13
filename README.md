@@ -9,7 +9,7 @@
   <img src="docs/phone-diff.png" width="310" alt="手机验收。对照要求查看实际增删，计划外改动另列">
 </p>
 
-支持 Word / WPS 的 `.docx`、LaTeX 和 Markdown。界面、评审记录和文件操作都在你的电脑上。你可以沿用 Codex 或任何能读写 JSON 的助手。InkProof 本身不调用模型，无需填写 API 密钥。
+支持 Word / WPS 的 `.docx`、LaTeX 和 Markdown。界面、评审记录和文档处理都在你的电脑上。开启 **Codex 直连** 后，在手机上点确认即可发起评审或试改，完成后自动进入核对。也可继续使用手动 JSON 交换，接入其他助手。
 
 ## 两分钟体验
 
@@ -30,18 +30,18 @@ inkproof demo --lan --qr
 
 演示保存在 `.inkproof-demo`，重启可以继续。要从头试用可另建一个工作区，例如 `inkproof -w .demo2 demo`。用 Ctrl+C 停止服务。若找不到命令，可将 `inkproof` 换成 `python -m inkproof`。
 
-## 用自己的论文
+## 在手机上直接使用电脑的 Codex
 
-在**论文所在目录**启动。建议先拿一份章节副本试用，保持原文件路径和内容不变。
+电脑上需要安装并登录 [Codex CLI](https://developers.openai.com/codex/noninteractive/)。用 `codex login status` 确认登录，在**论文所在目录**启动。建议先拿一份章节副本试用，保持原文件路径和内容不变。已有工作区只需运行第二行。
 
 ```sh
 inkproof init "第四章.docx"
-inkproof serve --lan --qr
+inkproof serve --codex --lan --qr
 ```
 
-1. **让 Codex 评审。** 手机点右上角的 Codex 按钮，复制指令给电脑上同一目录的 Codex。它通过 CLI 读取原稿并导入评审。完成后刷新网页。
+1. **发起评审。** 手机扫终端二维码，点「确认评审」。电脑会把本轮原稿可提取的文本交给 Codex。若已导入评审意见，直接进入下一步。
 2. **逐条给意见。** 可按章节和状态筛选。展开上下文，再决定同意、附条件、不同意或稍后看。可用手机输入法语音输入。不必复制原文、重述页码。每次提交保存到本机。
-3. **集中试改。** 再复制一次 Codex 指令。它只会拿到待试改条目、有关上下文和同段其他决定。改动必须带回原文和位置。附加说明由 AI 撰写，增删由程序直接比较文本得到。
+3. **集中试改。** 点「请 Codex 试改」，核对范围后点「确认试改」。电脑会把待试改意见、必要上下文、同段决定和退回理由交给独立的 Codex 任务。你可以切到别的应用，回到页面时会继续查进度。完成后自动显示差异，退回后可以再次发起试改。
 4. **核对并导出。** 切换「显示增删」「原文」「改后」，可接受、退回重改或保留原文。计划外提议不会进入副本。右上角可下载修订稿和带历史的评审记录。若想直接存到电脑，也可以在另一个终端运行下面的命令。
 
 ```sh
@@ -49,12 +49,19 @@ inkproof export "第四章-已核对.docx"
 inkproof report "第四章-评审记录.md"
 ```
 
-[查看桌面界面](docs/desktop-review.png) · [示例文件与交换协议](docs/workflow.md) · [支持范围](docs/formats.md) · [评测与已修复的问题](docs/evaluation.md)
+<p>
+  <img src="docs/codex-confirm.png" width="310" alt="确认本次发给 Codex 的范围">
+  <img src="docs/codex-result.png" width="310" alt="本机 Codex 生成试改后自动进入手机验收">
+</p>
+
+不开启 `--codex` 时，网页保留复制指令和手动刷新流程。预设演示永远不会调用真实模型。
+
+[直连设置与试用](docs/codex.md) · [桌面界面](docs/desktop-review.png) · [手动交换协议](docs/workflow.md) · [支持范围](docs/formats.md) · [评测](docs/evaluation.md)
 
 ### 手机连接与隐私
 
 - 只在电脑使用时运行 `inkproof serve`，默认监听本机。手机在同一可信 Wi-Fi 时用 `--lan --qr`。多网卡选错地址时可用 `--host 电脑的局域网IP --qr` 指定网卡。远程控制 Codex 不会自动打通手机浏览器与电脑的网络。异地使用建议通过已有的私有 VPN 绑定电脑在该网络内的地址。
-- 局域网模式采用明文 HTTP。不要直接暴露到公网，不要分享完整链接或二维码。持有者能看评审、改变决定并下载完整修订稿。重启服务会更换访问码。
+- 局域网模式采用明文 HTTP。不要直接暴露到公网，不要分享完整链接或二维码。持有者能看评审、改变决定并下载完整修订稿。直连开启后，持有者还能提交文本给 Codex 并消耗电脑上账号的额度。重启服务会更换访问码。
 - 真实工作区默认是 `.inkproof`。它含论文位置、文本片段、决定和历史，请放在私有目录，避免上传到代码仓库。使用外部 AI 时，助手读取的数据会受其自身服务和隐私设置约束。
 - 一轮锁定一份原稿。原稿发生变化时暂停操作。要审新版本，用 `inkproof -w .round2 init "第四章-已核对.docx"` 和 `inkproof -w .round2 serve`。新一轮与旧轮互不覆盖。
 
