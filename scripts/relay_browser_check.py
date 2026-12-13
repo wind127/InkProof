@@ -141,6 +141,87 @@ def exchange(page, server, screenshots):
     expect(last.locator("p")).to_have_text([plan["before"], plan["after"]])
     expect(last.locator("del")).to_have_text(["甲", "旧"])
     expect(last.locator("ins")).to_have_text(["乙", "新"])
+    agent.update(relay.ack, {"cursor": followup["seq"]})
+    reconnect(page, inbox, screenshots)
+
+
+def reconnect(page, inbox, screenshots):
+    """Disconnect just this browser context, leaving the workspace online."""
+    editor = page.locator("#relay-text")
+    send = page.locator("#relay-send")
+    status = page.locator("#relay-status")
+    thread = page.locator("#relay-thread")
+    offline = page.context.set_offline
+    posts = []
+
+    def remember(request):
+        if request.url.endswith("/api/action") and request.method == "POST":
+            posts.append(request.post_data_json)
+
+    page.on("request", remember)
+
+    # An explicit send survives losing connectivity before the server receives it.
+    queued = "请保留中间的说明。"
+    offline(True)
+    editor.fill(queued)
+    send.click()
+    expect(status).to_contain_text("等待重连")
+    expect(send).to_be_disabled()
+    expect(editor).to_have_value(queued)
+    assert not inbox()
+    capture(page, screenshots, "offline")
+    offline(False)
+    expect(editor).to_have_value("", timeout=15_000)
+    expect(thread).to_contain_text(queued)
+    (first,) = inbox()
+    assert (first["id"], first["text"]) == ("R1", queued)
+    assert len(posts) == 2 and posts[0] == posts[1], "Retry must reuse the original clientId and body"
+
+    # Deliver the POST to the real server, then lose only its response.
+    def drop_response(route):
+        response = route.fetch(timeout=5000)
+        assert response.ok
+        offline(True)
+        route.abort()
+
+    lost = "请再看一下文件名。"
+    page.route("**/api/action", drop_response, times=1)
+    editor.fill(lost)
+    send.click()
+    expect(status).to_contain_text("等待重连")
+    expect(editor).to_have_value(lost)
+    previous, second = inbox()
+    assert previous == first and second["text"] == lost and second["replyTo"] == first["seq"]
+    offline(False)
+    expect(editor).to_have_value("", timeout=15_000)
+    expect(thread.get_by_text(lost, exact=True)).to_have_count(1)
+    expect(page.locator("#relay-confirm")).to_be_hidden()
+    assert inbox() == [first, second]
+    assert len(posts) == 3, "A committed message must reconcile without another POST"
+
+    # Changes after pressing send cancel the retry. Untouched drafts stay private too.
+    offline(True)
+    editor.fill("待补充")
+    send.click()
+    expect(status).to_contain_text("等待重连")
+    edited = "等确认目录后再答复。"
+    editor.fill(edited)
+    expect(status).to_contain_text("已暂存")
+    page.locator("#relay-next").click()
+    unsent = "这条暂时不发。"
+    editor.fill(unsent)
+    expect(page.locator("#relay-network")).to_be_visible()
+    with page.expect_response(lambda r: "/api/state" in r.url and r.ok, timeout=15_000):
+        offline(False)
+    expect(page.locator("#relay-network")).to_be_hidden()
+    expect(editor).to_have_value(unsent)
+    page.reload()
+    expect(editor).to_have_value(unsent)
+    page.locator("#relay-prev").click()
+    expect(editor).to_have_value(edited)
+    expect(status).to_contain_text("已暂存")
+    assert inbox() == [first, second], "Reconnecting must not send edited or unsubmitted drafts"
+    assert len(posts) == 4 and posts[-1]["text"] == "待补充"
 
 
 def main():
@@ -170,7 +251,10 @@ def main():
                 server.shutdown()
                 worker.join(5)
                 browser.close()
-    print("PASS relay (390x844 and 320x640): draft, feedback, acknowledgement, result, acceptance")
+    print(
+        "PASS relay (390x844 and 320x640): draft, feedback, acknowledgement, result, acceptance, "
+        "offline retry, lost response, unsent drafts"
+    )
 
 
 if __name__ == "__main__":

@@ -4,6 +4,27 @@ permissions:
   contents: read
 
 jobs:
+  funnel:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: funnel
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: funnel/go.mod
+          cache-dependency-path: funnel/go.sum
+      - run: go mod verify
+      - run: go test -mod=readonly -tags=ts_omit_logtail ./...
+      - run: go build -mod=readonly -tags=ts_omit_logtail -trimpath -ldflags="-s -w" -o inkproof-funnel.exe .
+
   quality:
     strategy:
       matrix:

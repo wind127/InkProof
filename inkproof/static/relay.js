@@ -1,7 +1,19 @@
 'use strict';
 
+// A reload may discover revoked pairing before any view has mounted. Remember
+// just this tab's last round so clearing it leaves unrelated drafts alone.
+const activeRelayKey = 'inkproof.activeRelay';
+function forgetActiveRelay(draftKey) {
+  try {
+    const active = sessionStorage.getItem(activeRelayKey);
+    const key = draftKey || active;
+    if (key?.startsWith('inkproof.relay.')) sessionStorage.removeItem(key);
+    if (active === key) sessionStorage.removeItem(activeRelayKey);
+  } catch { /* Storage unavailable. */ }
+}
+
 // The relay only transports messages. The original workspace owns all edits.
-function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
+function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}) {
   const root = document.getElementById('relay');
   const el = id => document.getElementById('relay-' + id);
   const labels = {
@@ -27,16 +39,23 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
   const unread = new Set();
   const awaitingRefresh = new Set();
   let data = initial, selected, polling, sending, timer, destroyed = false;
-  let stored = true;
+  let stored = true, failures = 0, resumeRequested = false;
+  const queued = note => note?.pending === true && note !== sending?.note;
+  const queue = () => [...drafts].filter(([, note]) => queued(note));
   const current = () => data.items.find(row => row.id === selected);
   const draft = () => drafts.get(selected);
 
   // Keep text and the sequence it responds to together, for this tab only.
+  try { sessionStorage.setItem(activeRelayKey, draftKey); } catch { /* Try reading existing drafts anyway. */ }
   try {
     const saved = JSON.parse(sessionStorage.getItem(draftKey) || '{}');
     selected = saved.selected;
     for (const [id, entry] of saved.drafts || []) {
-      if (entry && typeof entry.text === 'string' && intents.includes(entry.kind)) drafts.set(id, entry);
+      if (entry && typeof entry.text === 'string' && intents.includes(entry.kind) &&
+          Number.isSafeInteger(entry.after) && typeof entry.clientId === 'string' &&
+          /^[A-Za-z0-9_-]{8,80}$/.test(entry.clientId)) {
+        drafts.set(id, entry);
+      }
     }
   } catch { stored = false; }
 
@@ -44,12 +63,17 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
     try {
       sessionStorage.setItem(draftKey, JSON.stringify({selected, drafts: [...drafts]}));
       stored = true;
-    } catch { stored = false; }
+    } catch {
+      stored = false;
+      // An older snapshot may still contain a retry the author has cancelled.
+      try { sessionStorage.removeItem(draftKey); } catch { /* Storage disabled. */ }
+    }
   }
 
   function record(kind, after = draft()?.after ?? latest(current())) {
     const text = el('text').value;
-    const hadDraft = !!draft();
+    const previous = draft();
+    // Editing replaces the pending note. Only an explicit send can arm a new one.
     if (text || kind !== 'comment') {
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       const clientId = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -57,7 +81,7 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
     } else drafts.delete(selected);
     persist();
     updateEditor();
-    if (hadDraft !== !!draft()) renderList();
+    if (!!previous !== !!draft() || previous?.pending) renderList();
   }
 
   document.body.classList.add('relay-mode');
@@ -75,7 +99,10 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
       <div id="relay-rows"></div>
     </aside>
     <main aria-label="工作区通信">
-      <div id="relay-network" role="alert"></div>
+      <div id="relay-network" hidden>
+        <span id="relay-connection" role="status"></span>
+        <button id="relay-cancel" class="outline" hidden>停止重试</button>
+      </div>
       <div id="relay-empty">
         ${icon('message')}<h2>等待工作区发来意见</h2>
         <p>新消息会自动显示在这里。</p>
@@ -142,7 +169,7 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
         .some(text => text?.toLowerCase().includes(query)));
     el('rows').innerHTML = items.map(item => `
       <button data-relay-id="${esc(item.id)}" aria-current="${selected === item.id}">
-        <span class="r-row"><b>${esc(item.id)}</b>${unread.has(item.id) ? '<small>新消息</small>' : ''}${drafts.has(item.id) ? '<small>草稿</small>' : ''}${tag(item)}</span>
+        <span class="r-row"><b>${esc(item.id)}</b>${unread.has(item.id) ? '<small>新消息</small>' : ''}${drafts.has(item.id) ? `<small>${queued(drafts.get(item.id)) ? '待发送' : '草稿'}</small>` : ''}${tag(item)}</span>
         <span class="r-subject">${esc(item.title)}</span>
         <span class="r-location">${esc(item.location)}</span>
       </button>`).join('') || `<p class="no-match">${query ? '没有匹配的意见' : '还没有意见'}</p>`;
@@ -262,14 +289,25 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
       node.innerHTML = received ? icon('check') + '工作区已收' : icon('tick') + '已发送';
     }
     updateEditor();
-    if (item.messages.length > 1 && (reset || previous < item.messages.length && (readingEnd || sending))) {
+    if (item.messages.length > 1 && (reset || previous < item.messages.length && (readingEnd || sending?.id === selected))) {
       jump(log.lastElementChild);
     }
     if (reset) el('rows').querySelector('[aria-current=true]')?.scrollIntoView({block: 'nearest'});
   }
 
+  function updateNetwork() {
+    const pending = queue().length;
+    const here = queued(draft());
+    const message = here ? '重连后核对补发，编辑会停止重试。'
+      : pending ? `${pending} 条回复等待重连，恢复后会自动核对并补发。`
+      : failures ? '暂时无法同步，恢复连接后会自动更新。' : '';
+    el('network').hidden = !message;
+    el('cancel').hidden = !here;
+    if (el('connection').textContent !== message) el('connection').textContent = message;
+  }
 
   function updateEditor() {
+    updateNetwork();
     const item = current();
     if (!item) return;
     const note = draft();
@@ -278,27 +316,29 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
     const waiting = awaitingRefresh.has(selected);
     const stale = waiting || (!!note && note.after !== latest(item));
     const canVerify = hasResult(item);
+    const active = sending && sending.note === note;
     for (const button of el('intents').children) {
       button.hidden = !canVerify && ['accept', 'return'].includes(button.dataset.kind);
-      button.disabled = !!sending;
       button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
     }
-    el('text').readOnly = !!sending;
     el('text').placeholder = hints[kind];
-    el('send').disabled = !!sending || stale || !note || count > 8000 ||
+    el('send').disabled = !!sending || stale || !note || queued(note) || count > 8000 ||
       (!canVerify && ['accept', 'return'].includes(kind)) || (!optional.includes(kind) && !note.text.trim());
-    el('send').textContent = sending ? '发送中' : kind === 'accept' ? '确认通过' : kind === 'return' ? '发送退回' : '发送';
+    el('send').textContent = active ? '发送中' : queued(note) ? '待发送'
+      : kind === 'accept' ? '确认通过' : kind === 'return' ? '发送退回' : '发送';
     el('warning').hidden = !stale;
     el('conflict').textContent = waiting ? '有新消息，正在同步。请核对后再发送。' : '有新消息，请核对后再发送。';
     el('confirm').hidden = waiting;
     const status = el('status');
     status.classList.toggle('r-error', count > 8000);
-    status.textContent = count > 8000 ? '超过 8000 字' : sending ? '正在发送…' : note
+    status.classList.toggle('r-queued', queued(note));
+    status.textContent = count > 8000 ? '超过 8000 字' : active ? '正在发送…'
+      : queued(note) ? (stored ? '等待重连' : '等待重连，请勿刷新') : note
       ? (stored ? '已暂存' : '未暂存，请勿刷新') + (count ? ` · ${count} / 8000` : '') : '草稿仅留在本标签页';
   }
 
   function select(id) {
-    if (sending || !id) return;
+    if (!id) return;
     el('drawer').close();
     selected = id;
     persist();
@@ -320,16 +360,22 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
   // If an earlier POST lost its response, the one reply to this exact
   // sequence is sufficient to reconcile the pending message without resending.
   function reconcile() {
+    let changed = false;
     for (const item of data.items) {
       const note = drafts.get(item.id);
-      if (!note?.sent) continue;
+      if (!note?.pending && !note?.sent) continue;
       if (item.messages.some(m => m.from === 'author' && m.replyTo === note.after &&
           m.kind === note.kind && m.text === note.text)) {
         drafts.delete(item.id);
         if (item.id === selected) el('text').value = '';
-        persist();
+        changed = true;
+      } else if (note.pending && note.after !== latest(item)) {
+        // The draft is now out of date. Never move it to the new head automatically.
+        note.pending = false;
+        changed = true;
       }
     }
+    if (changed) persist();
   }
 
   function apply(next) {
@@ -346,12 +392,15 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
     data = next;
     reconcile();
     render();
+    return true;
   }
 
   function schedule() {
     clearTimeout(timer);
     if (!destroyed && !document.hidden && !sending && !polling) {
-      timer = setTimeout(() => refresh(true), 2500);
+      // Slow down repeated failures. Foreground/online events skip the delay.
+      const backoff = Math.max(0, Math.min(failures - 1, 3));
+      timer = setTimeout(() => refresh(true), 2500 * 2 ** backoff);
     }
   }
 
@@ -360,67 +409,91 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
     polling?.abort();
     const controller = new AbortController();
     polling = controller;
-    const timeout = setTimeout(() => controller.abort(), 12000);
+    let checked = false;
     try {
-      const path = periodic && !awaitingRefresh.size ? 'state?since=' + encodeURIComponent(data.version) : 'state';
-      const next = await (await request(path, null, controller.signal)).json();
+      const incremental = periodic && !awaitingRefresh.size && !queue().length;
+      const path = incremental ? 'state?since=' + encodeURIComponent(data.version) : 'state';
+      const next = await requestJSON(path, null, controller);
       if (polling !== controller || destroyed) return;
-      el('network').textContent = '';
-      if (!next.unchanged) apply(next);
+      if (!next.unchanged) checked = apply(next);
       else if (next.round !== data.round) location.reload();
+      if (!queue().length) failures = 0;
     } catch (error) {
       if (polling !== controller || destroyed) return;
+      failures++;
       if ([401, 403].includes(error.status)) return onAuthError(error);
-      el('network').textContent = '暂时无法同步，恢复连接后会自动更新。';
     } finally {
-      clearTimeout(timeout);
-      if (polling === controller) {
+      if (polling === controller && !destroyed) {
         polling = null;
+        updateNetwork();
+        if (checked) retryNext();
         schedule();
       }
     }
   }
 
-  async function send() {
+  // Called only after a full, authenticated state read, including on page reload.
+  // Reuse the original key and payload if the server has no matching reply.
+  function retryNext() {
+    if (destroyed || document.hidden || sending) return;
+    for (const [id, note] of queue()) {
+      const item = data.items.find(row => row.id === id);
+      if (item && latest(item) === note.after) return deliver(id, note);
+    }
+  }
+
+  function send() {
     if (destroyed || sending || el('send').disabled) return;
     const note = draft();
-    if (!note || note.after !== latest(current())) return;
+    if (!note || note.pending || note.after !== latest(current())) return;
+    note.pending = true;
+    persist();
+    return deliver(selected, note);
+  }
+
+  async function deliver(id, note) {
     polling?.abort();
     polling = null;
     clearTimeout(timer);
     const {kind, text, clientId, after} = note;
-    const payload = {action: 'reply', round: data.round, id: selected, kind, text, clientId, after};
+    const payload = {action: 'reply', round: data.round, id, kind, text, clientId, after};
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-    sending = controller;
-    note.sent = true;
-    persist();
+    sending = {controller, id, note};
     updateEditor();
     let recheck = false;
     try {
-      const next = await (await request('action', payload, controller.signal)).json();
+      const next = await requestJSON('action', payload, controller);
       if (destroyed) return;
-      drafts.delete(selected);
-      persist();
-      el('text').value = '';
-      el('network').textContent = '';
-      apply(next);
+      failures = 0;
+      // Reconcile against the current drafts. The author may have edited the
+      // text, changed intent or selected another thread while the POST ran.
+      recheck = apply(next) && queue().length > 0;
     } catch (error) {
       if (destroyed) return;
-      if ([401, 403].includes(error.status)) return onAuthError(error);
-      if (error.status === 409) {
-        awaitingRefresh.add(selected);
-        note.sent = false;
+      if ([401, 403].includes(error.status)) {
+        failures++;
+        return onAuthError(error);
+      }
+      if (!error.status || error.status === 408 || error.status === 429 || error.status >= 500) {
+        failures++;
+      } else {
+        failures = 0;
+        note.pending = false;
         persist();
-        recheck = true;
-      } else flash(error.status ? error.message : '发送结果未知，已保留草稿。请先刷新核对。');
+        if (error.status === 409) {
+          awaitingRefresh.add(id);
+          recheck = true;
+        } else flash(error.message);
+      }
     } finally {
-      clearTimeout(timeout);
       sending = null;
       if (!destroyed) {
         updateEditor();
-        if (recheck) refresh();
-        else schedule();
+        renderList();
+        if (recheck || resumeRequested) {
+          resumeRequested = false;
+          refresh();
+        } else schedule();
       }
     }
   }
@@ -430,7 +503,10 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
     if (!button || button.disabled) return;
     const {kind, relayId, reply} = button.dataset;
     if (relayId) return select(relayId);
-    if (kind && !sending) return record(kind);
+    if (kind) {
+      if (kind !== draft()?.kind) record(kind);
+      return;
+    }
     if (reply) {
       const source = [...el('log').children].find(node => node.dataset.seq === reply);
       return jump(source);
@@ -440,6 +516,12 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
       case 'relay-prev': return select(data.items[index - 1]?.id);
       case 'relay-next': return select(data.items[index + 1]?.id);
       case 'relay-send': return send();
+      case 'relay-cancel':
+        if (queued(draft())) {
+          record(draft().kind);
+          flash('已停止重试，草稿保留。已送达的消息无法撤回。');
+        }
+        return;
       case 'relay-badge': return jump(el('log').lastElementChild);
       case 'relay-close': return restoreList();
       case 'relay-confirm': return record(draft().kind, latest(current()));
@@ -456,31 +538,33 @@ function mountRelay(initial, {request, esc, icon, flash, onAuthError, small}) {
   el('refresh').onclick = async () => {
     if (sending) return;
     await refresh();
-    if (!destroyed && !el('network').textContent) flash('已同步最新消息');
+    if (!destroyed && !sending && el('network').hidden) flash('已同步最新消息');
   };
   el('list').onclick = openList;
   el('drawer').onclose = restoreList;
   small.addEventListener('change', restoreList);
   reconcile();
   render(true);
+  retryNext();
   schedule();
   return {
     resume() {
       if (document.hidden) clearTimeout(timer);
+      else if (sending) resumeRequested = true;
       else refresh();
     },
     destroy() {
       destroyed = true;
       clearTimeout(timer);
       polling?.abort();
-      sending?.abort();
+      sending?.controller.abort();
       small.removeEventListener('change', restoreList);
       el('drawer').close();
       root.onclick = null;
       root.replaceChildren();
       root.hidden = true;
       document.body.classList.remove('relay-mode');
-      try { sessionStorage.removeItem(draftKey); } catch { /* Already unavailable. */ }
+      forgetActiveRelay(draftKey);
     },
   };
 }

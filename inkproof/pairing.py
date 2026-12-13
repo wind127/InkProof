@@ -11,6 +11,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 INVITE_SECONDS = 60 * 60
+REMOTE_INVITE_SECONDS = 10 * 60
 SESSION_SECONDS = 90 * 24 * 60 * 60
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 _DEVICE = re.compile(r"[0-9a-f]{12}")
@@ -53,7 +54,11 @@ def _prune(db, now):
 class Pairing:
     """Each operation uses its own connection, shared by server and local CLI via SQLite."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, remote_origin: str | None = None):
+        # Reuse the revocation registry but never accept a LAN credential on a
+        # public hostname (or a remote credential on another hostname).
+        self._scope = b"remote:" + remote_origin.encode("ascii") + b"\0" if remote_origin else b""
+        self.invite_seconds = REMOTE_INVITE_SECONDS if remote_origin else INVITE_SECONDS
         self.file = access_folder(root) / "pairing.sqlite3"
         try:
             self.file.touch(mode=0o600, exist_ok=False)
@@ -92,12 +97,12 @@ class Pairing:
             _prune(db, now)
             db.execute(
                 "INSERT INTO invites (digest, expires) VALUES (?, ?)",
-                (_digest(code, b"invite"), now + INVITE_SECONDS),
+                (_digest(code, self._scope + b"invite"), now + self.invite_seconds),
             )
         return code
 
     def redeem(self, code: str, label: str) -> str | None:
-        digest = _digest(code, b"invite")
+        digest = _digest(code, self._scope + b"invite")
         if digest is None or not isinstance(label, str):
             return None
         name = _label(label)
@@ -110,14 +115,20 @@ class Pairing:
             secret = secrets.token_urlsafe(32)
             db.execute(
                 "INSERT INTO devices (id, digest, label, created, expires) VALUES (?, ?, ?, ?, ?)",
-                (secrets.token_hex(6), _digest(secret, b"session"), name, now, now + SESSION_SECONDS),
+                (
+                    secrets.token_hex(6),
+                    _digest(secret, self._scope + b"session"),
+                    name,
+                    now,
+                    now + SESSION_SECONDS,
+                ),
             )
             _prune(db, now)
         return secret
 
     def valid(self, secret: str) -> bool:
         """Check current authorization without extending the original expiry."""
-        digest = _digest(secret, b"session")
+        digest = _digest(secret, self._scope + b"session")
         if digest is None:
             return False
         with self._db() as db:

@@ -43,6 +43,7 @@ const sheet = $('#sheet');
 const small = matchMedia('(max-width: 840px)');
 let state, selected, undo, token, toastTimer, relayView;
 let pairing = false, labelDraft, sessionTimer, sessionProbe;
+let reconnectTimer, reconnectFailures = 0;
 let chapter = '', filter = '', expanded = false, comparison = 'diff', busy = false;
 let pollTimer, polling = false, checkingStart = false, disconnected = false, conflict = false;
 const direct = () => state?.codex?.enabled && !state.demo;
@@ -87,7 +88,37 @@ async function request(path, data, signal) {
   return response;
 }
 
+// Bound stalls, not total transfer time. A full round can take much longer to
+// download over a mobile connection while the server is still making progress.
+async function requestJSON(path, data, controller = new AbortController()) {
+  let timer;
+  const keepAlive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), location.hostname.endsWith('.ts.net') ? 25000 : (data ? 15000 : 12000));
+  };
+  keepAlive();
+  try {
+    const response = await request(path, data, controller.signal);
+    if (!response.body?.getReader) return await response.json();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const chunks = [];
+    keepAlive();
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      keepAlive();
+      chunks.push(decoder.decode(value, {stream: true}));
+    }
+    chunks.push(decoder.decode());
+    return JSON.parse(chunks.join(''));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function resetWelcome() {
+  clearTimeout(reconnectTimer);
   relayView?.destroy();
   relayView = null;
   $('#masthead').classList.remove('on-paper');
@@ -149,11 +180,20 @@ function scanAgain(message = '') {
   </form>`;
 }
 
-function retryConnection(message) {
+function retryConnection(message, auto = true) {
   resetWelcome();
-  $('#welcome').innerHTML = `<form id="reconnect" class="pairing">
+  $('#welcome').innerHTML = `<form id="reconnect" class="pairing" data-auto="${auto}">
     <h1>连接到电脑</h1><p role="alert">${esc(message)}</p>
+    ${auto ? '<p>恢复连接后会自动打开。</p>' : ''}
     <button type="submit" class="primary">重试连接</button></form>`;
+  if (auto && !document.hidden) {
+    reconnectTimer = setTimeout(reconnect, 2500 * 2 ** Math.min(reconnectFailures++, 3));
+  }
+}
+
+// Retry only the session/state reads. Never replay a pairing submission.
+function reconnect() {
+  if (!document.hidden && !state && !busy && $('#reconnect')?.dataset.auto === 'true') perform(connect);
 }
 
 async function pairDevice() {
@@ -163,7 +203,7 @@ async function pairDevice() {
   labelDraft = field.value.trim() || field.placeholder;
   $('#pair-submit').disabled = true;
   try {
-    const result = await (await request('pair', {code, label: labelDraft})).json();
+    const result = await requestJSON('pair', {code, label: labelDraft});
     if (!result.ok) return scanAgain(result.error || '配对码已失效，请重新扫码。');
   } catch (error) {
     if (error.status === 400) {
@@ -180,9 +220,10 @@ async function pairDevice() {
 }
 
 async function connect() {
+  clearTimeout(reconnectTimer);
   let session;
   try {
-    session = await (await request('session')).json();
+    session = await requestJSON('session');
   } catch (error) {
     // Older HTTP servers know only the original fragment-token flow.
     if (location.protocol === 'http:' && [401, 404].includes(error.status)) session = {pairing: false};
@@ -195,6 +236,7 @@ async function connect() {
       history.replaceState(null, '', '/');
       return refresh();
     }
+    if (session.authenticated === false) forgetActiveRelay();
     return pairCode() ? showPairing() : scanAgain();
   }
   if (!token) {
@@ -206,9 +248,20 @@ async function connect() {
 
 function showError(error) {
   const message = error.status ? error.message : '无法连接到电脑，请检查网络和 InkProof 服务。';
+  if (!state && (!error.status || error.status >= 500 || [408, 429].includes(error.status))) {
+    return retryConnection(message);
+  }
   if (pairing) {
-    if (error.status === 401 || error.status === 403) return scanAgain(message);
-    if (!state) return retryConnection(message);
+    if (error.status === 401) {
+      if (!state) forgetActiveRelay();
+      return scanAgain(message);
+    }
+    if (!state) return retryConnection(message, error.status === 403);
+    if (error.status === 403 && relayView) {
+      scheduleSessionCheck(0);
+      return;
+    }
+    if (error.status === 403) return scanAgain(message);
   }
   if (!state || error.status === 401 || error.status === 403) {
     login(message);
@@ -244,10 +297,12 @@ function firstTask() {
 }
 
 async function refresh() {
-  loadSession(await (await request('state')).json());
+  loadSession(await requestJSON('state'));
 }
 
 function loadSession(nextState, background = false) {
+  clearTimeout(reconnectTimer);
+  reconnectFailures = 0;
   const previous = state?.version;
   const old = state && !relayView && current();
   const waiting = running();
@@ -262,7 +317,7 @@ function loadSession(nextState, background = false) {
   $('#welcome').hidden = true;
   $('#welcome').textContent = '';
   if (state.mode === 'relay') {
-    relayView = mountRelay(state, {request, esc, icon, flash, onAuthError: showError, small});
+    relayView = mountRelay(state, {requestJSON, esc, icon, flash, onAuthError: showError, small});
     scheduleSessionCheck();
     return;
   }
@@ -313,7 +368,7 @@ async function checkSession() {
     const session = await (await request('session', null, probe.signal)).json();
     expired = session.pairing === true && session.authenticated === false;
   } catch (error) {
-    expired = error.status === 401 || error.status === 403;
+    expired = error.status === 401;
     offline = !expired;
   } finally {
     clearTimeout(timeout);
@@ -1144,6 +1199,7 @@ small.addEventListener('change', () => {
 });
 
 function resumeConnection() {
+  reconnect();
   relayView?.resume();
   schedulePoll(0);
   if (document.hidden) stopSessionCheck();

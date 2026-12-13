@@ -17,6 +17,8 @@ Agent 需要能在项目目录执行命令。它可以用 `inkproof relay` 新�
 
 电脑用 `inkproof serve` 打开本机页面。手机与电脑在同一可信网络时，用 `inkproof serve --lan --pair --qr` 启动服务。按[配对指南](docs/pairing.md)核验证书，用手机常用浏览器配对一次，之后收藏固定首页。电脑和服务需要保持在线。
 
+**在外面用手机流量**，可以在电脑上安装可选的[远程组件](docs/remote.md)，用 `inkproof serve --remote --remote-page` 单独开启当前中转通道。首次在电脑上授权 Tailscale Funnel，手机用系统相机扫码后收藏 HTTPS 首页。手机无需安装应用、VPN 或证书。默认关闭远程访问。
+
 **会话何时能收到消息？** 原 Agent 正在等待时，新反馈可以直接返回当前会话。会话停止期间，已发送的反馈留在电脑的 SQLite 收件箱里。恢复原会话后读取 `inkproof inbox` 就能继续。InkProof 不会自行唤醒已关闭的会话，也不会启动另一个模型代为处理。
 
 ## 用两条虚构意见试用
@@ -39,6 +41,7 @@ inkproof -w .inkproof-example serve
 | 作者 | 提问、表达观点、限定范围、决定是否接受或退回 |
 
 - **发出前**，草稿按条目暂存在当前浏览器标签页。清理浏览器数据或关闭标签页可能丢失草稿。
+- **切换网络时**，保留原标签页。点过发送的消息会在恢复连接后先核对再补发。编辑待发消息或点「停止重试」会取消后续补发。若同一条意见有新进展，请核对后重新发送。
 - **发出后**，消息写入电脑的 `inkproof.sqlite3`。「工作区已收」表示 Agent 已确认接收。实际处理进度以它后续发来的答复、计划和结果为准。
 - **换设备或中断后**，重新打开同一通道可回看记录。用 `inkproof status` 读全部消息，`inkproof report 讨论.md` 另存记录。请妥善保管目录、证书和配对凭据，避免将私密内容提交到 Git。
 
@@ -48,7 +51,7 @@ inkproof -w .inkproof-example serve
 
 原有文档工作区、配对和记录继续可用。`inkproof init`、`inkproof demo`、`serve --codex` 以及导出修订副本的操作见[兼容文档模式](docs/document-mode.md)。中转模式请使用独立目录创建，保留原工作区即可。
 
-[产品设计与收发协议](docs/relay.md) · [手机配对](docs/pairing.md) · [文档模式评测](docs/evaluation.md)
+[产品设计与收发协议](docs/relay.md) · [手机配对](docs/pairing.md) · [跨网络访问](docs/remote.md) · [文档模式评测](docs/evaluation.md)
 
 ## 开发与验证
 

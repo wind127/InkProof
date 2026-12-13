@@ -16,6 +16,8 @@ inkproof-pair*.png
 build/
 dist/
 reports/
+/funnel/inkproof-funnel
+/funnel/inkproof-funnel.exe
 playwright-report/
 .DS_Store
 *.docx

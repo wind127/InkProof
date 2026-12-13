@@ -55,14 +55,23 @@ def parser():
         web.add_argument("--cert", type=Path, help="已有的 HTTPS 证书链 PEM，启用配对模式")
         web.add_argument("--key", type=Path, help="与 --cert 对应的私钥文件")
         if command == "serve":
+            group.add_argument(
+                "--remote", action="store_true", help="仅为中转通道开启专用 Tailscale Funnel"
+            )
+            web.add_argument(
+                "--remote-page", action="store_true", help="在本机私有目录显示授权入口及配对二维码"
+            )
             web.add_argument(
                 "--codex", action="store_true", help="仅兼容文档模式，另启本机 Codex CLI 评审和试改"
             )
     pair = sub.add_parser("pair", help="为运行中的 HTTPS 服务生成新的单次配对链接")
-    pair.add_argument("--host", required=True, help="与 HTTPS 服务相同的地址")
+    site = pair.add_mutually_exclusive_group(required=True)
+    site.add_argument("--host", help="与 HTTPS 服务相同的地址")
+    site.add_argument("--remote", action="store_true", help="为正在运行的远程入口签发单次配对码")
     pair.add_argument("--port", type=int, default=8787)
     pair.add_argument("--qr", action="store_true", help="在终端显示配对二维码")
     sub.add_parser("devices", help="列出工作区已配对的设备和到期时间")
+    sub.add_parser("stop-remote", help="关闭本轮已就绪的远程入口，保留局域网服务和配对记录")
     revoke = sub.add_parser("revoke", help="撤销设备，立即停止其后续访问")
     revoke.add_argument("device", help="设备 ID，或 all 撤销所有设备和待用的配对码")
     ctx = sub.add_parser("context", help="将待试改任务输出为 JSON")
@@ -86,6 +95,10 @@ def run(args):
         return
     if cmd == "relay":
         return channel.run(desk, args, _packet)
+    if cmd == "stop-remote":
+        from .remote import stop_remote
+
+        return stop_remote(desk)
     if cmd == "init":
         from . import engine
 
@@ -106,6 +119,14 @@ def run(args):
         print(f"已建立工作区 {folder}，导入 {len(reviews)} 条意见。")
         return
     if cmd in ("demo", "serve"):
+        if cmd == "serve" and args.remote:
+            if args.cert or args.key or args.pair or args.codex or args.port != 8787:
+                raise ValueError("--remote 自行配置 HTTPS 和配对，仅适用于中转通道，请去掉其他服务选项")
+            from .remote import serve_remote
+
+            return serve_remote(desk, qr=args.qr, page=args.remote_page)
+        if cmd == "serve" and args.remote_page:
+            raise ValueError("--remote-page 只能与 --remote 同时使用")
         if cmd == "demo":
             from .demo import demo
 
@@ -127,6 +148,12 @@ def run(args):
         )
         return
     if cmd in ("pair", "devices", "revoke"):
+        if cmd == "pair" and args.remote:
+            from .remote import pair_remote
+
+            if args.port != 8787:
+                raise ValueError("远程地址使用 Funnel 提供的端口")
+            return pair_remote(desk, args.qr)
         if not desk.file.is_file() or not (desk.root / ACCESS_DIR / "pairing.sqlite3").is_file():
             raise ValueError("此工作区还没有开启过 HTTPS 配对，请先运行 serve --pair")
         # Keep revocation available even when the original manuscript is offline.
