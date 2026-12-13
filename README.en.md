@@ -1,17 +1,19 @@
 # InkProof
 
-[简体中文](README.md) · [Try it locally](#try-it-locally) · [Connect an agent](#connect-an-agent) · [Contribute](CONTRIBUTING.md)
+**Reply from your phone. Keep the work in the same Codex session.**
 
-**Your agent left 20 review comments. You want to reply to number seven from your phone.**
+Your train is leaving. Codex has just posted 20 review comments, and you only need to answer number seven. Open that thread in your phone browser. The passage, your instructions and the revision stay together.
 
-Open that thread, read the original passage, and type “Keep both scores and report the difference in points.” The agent in your existing workspace receives the comment with a reference to the exact message. It can send back a before-and-after comparison and explain what it checked. Approve the change or ask for another pass in the same thread.
+[Try it locally](#try-it-locally) · [Connect an agent](#connect-an-agent) · [Pair your phone](#use-your-phone) · [简体中文](README.md)
+
+In this fictional example, the score went from 72 to 78. Ask for the difference in points. Check the returned edit from **6% to 6 points**, read the calculation and approve it or send it back.
 
 <p align="center">
-  <img src="docs/mobile-review.png" width="326" alt="Phone review showing a score increase from 72 to 78. The author asks to keep both scores and report the point difference.">
-  <img src="docs/mobile-diff.png" width="326" alt="The agent replaces 6% with 6 points, explains the calculation, and offers the author a choice to accept or return the change.">
+  <img src="docs/mobile-review.png" width="304" alt="Phone review showing a score increase from 72 to 78. The author asks to keep both scores and report the point difference.">
+  <img src="docs/mobile-diff.png" width="304" alt="The agent replaces 6% with 6 points, explains the calculation, and offers the author a choice to accept or return the change.">
 </p>
 
-The interface and CLI prompts are currently in Simplified Chinese. Messages can be in any language. InkProof stores threads and relays feedback. Your agent keeps its own project context, edits files, and verifies the work.
+**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local inbox until the session resumes. The interface and CLI prompts are in Simplified Chinese. Messages can be in any language.
 
 ## Try it locally
 
@@ -63,4 +65,4 @@ Keep the computer online. Browser authorization lasts up to 90 days. Pair each o
 
 Keep drafts in the same tab. After a network interruption, InkProof checks which submitted replies reached the computer before retrying. An update in the same thread pauses retries for your review. Closing the tab may discard unsent drafts. The local database and exported transcripts contain plain text. Keep them, pairing links, and keys private.
 
-[Agent protocol](docs/relay.md) · [Legacy document mode](docs/document-mode.md) · [MIT license](LICENSE)
+[Agent protocol](docs/relay.md) · [Legacy document mode](docs/document-mode.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
