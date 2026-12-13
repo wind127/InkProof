@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <a href="#本机试玩"><strong>本机试玩</strong></a>　·　<a href="#接入原会话">接入原会话</a>　·　<a href="docs/pairing.md">局域网配对</a>　·　<a href="docs/remote.md">4G / 5G 访问</a>　·　<a href="README.en.md">English</a>
+  <a href="#本机试玩"><strong>本机试玩</strong></a> · <a href="#接入原会话">接入指南</a> · <a href="docs/remote.md">远程访问</a> · <a href="README.en.md">English</a>
 </p>
 
-**AI 一次发来 20 条评审意见。你在手机上想回第 7 条，还得把原文复制一遍吗？**
+**AI 发来 20 条评审意见。想回第 7 条，还得复制原文吗？**
 
-在 **InkProof 手机审阅台**，直接在那条意见下写「用分数差，保留 72 分和 78 分」。电脑上的原 Codex 会话能收到你的原话，结合已有资料继续修改，再把前后对照和核验说明发回来。你可以通过，也可以再回一句「精简一下」。
+打开 **InkProof 手机审阅台**，在第 7 条下写「用分数差，保留 72 分和 78 分」。电脑上原来的 Codex 会话收到要求后，结合已有资料继续修改。前后对照和核验说明就显示在同一条里。你可以点「通过」，也可以退回一句「精简一下」。
 
 <p align="center">
   <img src="docs/mobile-review.png" width="326" alt="手机上展开原文和评审意见，作者要求用分数差并保留两次成绩">
@@ -51,7 +51,7 @@ inkproof -w .inkproof-review relay "第四章审阅"
 | --- | --- |
 | 本机浏览器 | `inkproof -w .inkproof-review serve --port 0`，打开终端给出的完整链接 |
 | 同一可信 Wi-Fi | `inkproof -w .inkproof-review serve --lan --pair --qr`，先按[配对指南](docs/pairing.md)核验证书 |
-| 手机流量或其他 Wi-Fi | 先在电脑上[安装可选的 Tailscale Funnel 组件](docs/remote.md)，再运行 `inkproof -w .inkproof-review serve --remote --remote-page` |
+| 4G、5G 或其他 Wi-Fi | 先在电脑上[安装可选的 Tailscale Funnel 组件](docs/remote.md)，再运行 `inkproof -w .inkproof-review serve --remote --remote-page` |
 
 远程访问默认关闭。启用后，手机用系统相机扫码，在常用浏览器点「配对并打开」，收藏打开后的 HTTPS 首页。手机无需安装 App、VPN 或证书。配对码只能使用一次，浏览器授权最长 90 天，可在电脑端撤销。
 
