@@ -3,25 +3,24 @@
 </p>
 
 <p align="center">
-  <a href="#本机试玩"><strong>免账号试玩</strong></a> · <a href="#接入原会话">接入 Codex</a> · <a href="docs/pairing.md">手机配对</a> · <a href="docs/remote.md">远程访问</a> · <a href="README.en.md">English</a>
+  <a href="#一键部署"><strong>一键部署</strong></a> · <a href="#本机试玩">免账号试玩</a> · <a href="#接入原会话">接入 Codex</a> · <a href="docs/pairing.md">手机配对</a> · <a href="docs/remote.md">远程访问</a> · <a href="README.en.md">English</a>
 </p>
 
-**人已经在地铁上，电脑上的 Codex 刚发来 20 条评审意见。只想改第 7 条，怎么说得清？**
+**评审里有 20 条意见，在手机上只回第 7 条，电脑上的 Codex 能接着改吗？**
 
-在手机浏览器里打开 **InkProof**，直接在那条意见下回复。原来的 Codex 会话读到你的要求后，可以沿用已有资料和项目规则继续修改。回到同一条讨论，核对改动和计算过程，再点「通过」或「退回」。
+写论文、改文案或审代码时，直接在手机浏览器里对着原文回复。原会话收到要求，沿用项目里的资料和规则继续修改。你在同一条讨论里核对前后差异，再决定通过还是退回。
 
-下图是虚构的成绩示例。平均分从 72 升到 78，你只要说「用分数差，保留 72 分和 78 分」，就能对照检查 **「6%」改成「6 分」** 的结果。
+## 一键部署
 
-<p align="center">
-  <img src="docs/mobile-review.png" width="304" alt="在手机上对照原文回复，要求保留 72 分和 78 分">
-  <img src="docs/mobile-diff.png" width="304" alt="同一条讨论中对照 6% 和 6 分，检查计算过程后通过或退回">
-</p>
+复制给能运行终端命令的 AI 助手。先在电脑上体验预填示例，无需账号或个人文稿。
 
-**使用手机时，电脑和服务要保持在线。** 原会话暂停后，已送达的反馈会留在电脑的收件箱，等你恢复会话。也可以先用下面的本机示例体验全程。
+```text
+在本机启动 https://github.com/wind127/InkProof 的 examples.preview，在本机浏览器打开并验证三条示例。
+```
 
 ## 本机试玩
 
-有 Python 3.10 或更高版本就能试。无需安装依赖、登录 AI 账号或准备自己的文稿。
+准备 Git 和 Python 3.10+，无需安装额外依赖。系统使用 `python3` 时请替换最后一行的 `python`。
 
 ```sh
 git clone https://github.com/wind127/InkProof.git
@@ -29,9 +28,18 @@ cd InkProof
 python -m examples.preview
 ```
 
-也可以[下载源码 ZIP](https://github.com/wind127/InkProof/archive/refs/heads/main.zip)，解压后在仓库根目录运行最后一行。系统使用 `python3` 时请替换命令中的 `python`。
+也可[下载 ZIP](https://github.com/wind127/InkProof/archive/refs/heads/main.zip)，解压后在仓库根目录运行最后一行。用**电脑浏览器**打开终端中的完整链接，保留 `#` 后面的内容，勿转发。按 Ctrl+C 停止试玩并清除临时记录。
 
-在**电脑浏览器**打开终端打印的完整链接，保留 `#` 及其后面的内容。第 1 条可对照「6%」与「6 分」，试着通过或退回。切到第 2、3 条，试着提问或写下自己的要求。试玩使用预填记录，只在本机运行，不会自动回信。按 Ctrl+C 退出并清除临时记录。
+### 从「6%」到「6 分」
+
+在第 1 条里，平均分从 72 升到 78。对照手机上的要求和修改结果，确认 `78 − 72 = 6`，再点「通过」或「退回」。切到第 2、3 条，还可以提问。试玩不会自动回信。
+
+<p align="center">
+  <img src="docs/mobile-review.png" width="304" alt="在手机上对照原文回复，要求保留 72 分和 78 分">
+  <img src="docs/mobile-diff.png" width="304" alt="同一条讨论中对照 6% 和 6 分，检查计算过程后通过或退回">
+</p>
+
+**要在自己的手机上操作，请先[接入原会话](#接入原会话)并配对。** 电脑和服务需要保持在线。原会话暂停后，已送达的反馈会留在电脑收件箱里。
 
 ## 离开电脑后，怎么接着改？
 

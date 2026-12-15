@@ -2,9 +2,17 @@
 
 **Reply from your phone. Keep the work in the same Codex session.**
 
-Your train is leaving. Codex has just posted 20 review comments, and you only need to answer number seven. Open that thread in your phone browser. The passage, your instructions and the revision stay together.
+Halfway through a thesis, a copy edit or a code review, you leave your desk. Codex posts 20 comments. Open number seven on your phone, reply beside the source passage and check the revision in that same thread.
 
 [Try it locally](#try-it-locally) · [Connect an agent](#connect-an-agent) · [Pair your phone](#use-your-phone) · [简体中文](README.md)
+
+## One-prompt setup
+
+Paste this into an assistant with terminal access. The sample runs on your computer. Pair your phone separately for real reviews.
+
+```text
+Run examples.preview from https://github.com/wind127/InkProof locally. Open it in the local browser and verify three threads.
+```
 
 In this fictional example, the score went from 72 to 78. Ask for the difference in points. Check the returned edit from **6% to 6 points**, read the calculation and approve it or send it back.
 
