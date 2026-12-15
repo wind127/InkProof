@@ -12,15 +12,24 @@
 
 ## 一键部署
 
-复制给能运行终端命令的 AI 助手。先在电脑上体验预填示例，无需账号或个人文稿。
+在**要审阅的项目**里发给正在工作的 Codex。电脑需要 Python 3.10+，手机用浏览器即可。沿用当前会话的模型，无需单独的 API Key。
 
 ```text
-在本机启动 https://github.com/wind127/InkProof 的 examples.preview，在本机浏览器打开并验证三条示例。
+按 https://github.com/wind127/InkProof 的 README「正式部署」接通当前项目和手机，缺配置再问我，带我配对并验证双向收发。
 ```
+
+### 正式部署
+
+1. 按[一次性准备](docs/codex-skill.md#一次性准备)把源码放在固定目录。在源码根目录的独立虚拟环境运行 `python -m pip install .`，确认该环境下 `inkproof guide` 可运行。保留已有同名 Skill 和通道。可直接读取源码中的 [Skill](skills/inkproof/SKILL.md)，无需改全局配置。
+2. 按 Skill 的 `session.py` 步骤绑定**用户项目目录**，建立或复用 `.inkproof-review`。默认同一可信 Wi-Fi，先检查服务状态，缺少可用地址时再问。按[配对指南](docs/pairing.md)提供本机二维码和证书指纹，由本人核对并扫码。仅在明确要求跨网时配置[远程组件](docs/remote.md)和必要授权。不要上传配对码、私钥或讨论记录。
+3. 在原会话发一条无敏感内容的确认消息。手机回复后，原会话用 `inbox` 收到并回传答复，手机能看到答复才算接通。未完成扫码或回信时注明还差哪一步。不要自行读取稿件或改文件。
+4. 给出可收藏的固定首页、项目通道位置和恢复办法。电脑与服务需保持在线。重启后在同一项目让 Codex 复用原通道，按[接入指南](docs/codex-skill.md)继续收件。通道目录含明文与设备凭据，请勿提交到 Git。
+
+[手动接入原会话](#接入原会话) · [可选本机预览](#本机试玩)
 
 ## 本机试玩
 
-准备 Git 和 Python 3.10+，无需安装额外依赖。系统使用 `python3` 时请替换最后一行的 `python`。
+以下预填示例只供预览，不连接手机。需要 Git 和 Python 3.10+，无需安装额外依赖。系统使用 `python3` 时请替换最后一行的 `python`。
 
 ```sh
 git clone https://github.com/wind127/InkProof.git
