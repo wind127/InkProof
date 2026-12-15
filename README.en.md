@@ -4,15 +4,23 @@
 
 Halfway through a thesis, a copy edit or a code review, you leave your desk. Codex posts 20 comments. Open number seven on your phone, reply beside the source passage and check the revision in that same thread.
 
-[Try it locally](#try-it-locally) · [Connect an agent](#connect-an-agent) · [Pair your phone](#use-your-phone) · [简体中文](README.md)
+[Set up phone review](#one-prompt-setup) · [Local preview](#try-it-locally) · [Connect an agent](#connect-an-agent) · [Pair your phone](#use-your-phone) · [简体中文](README.md)
 
 ## One-prompt setup
 
-Paste this into an assistant with terminal access. The sample runs on your computer. Pair your phone separately for real reviews.
+Paste this in the current Codex session in the project you want to review. InkProof uses the existing agent. It needs no separate model key.
 
 ```text
-Run examples.preview from https://github.com/wind127/InkProof locally. Open it in the local browser and verify three threads.
+Use README.en.md in https://github.com/wind127/InkProof. Pair my phone with this project and verify two-way replies. Ask only for missing settings.
 ```
+
+### Phone setup
+
+1. Follow the [setup guide](docs/codex-skill.md). Keep the source in a stable folder. Install with `python -m pip install .` inside a Python 3.10+ virtual environment, then check `inkproof guide`. Reuse existing settings and channels. The [skill](skills/inkproof/SKILL.md) can run from the source folder.
+2. Use the skill’s `session.py` to open or resume `.inkproof-review` in the **user’s project**. Start with [trusted Wi-Fi](#use-your-phone). Have the owner verify the certificate fingerprint and scan the private QR code. Enable remote access only on request. Keep pairing links, keys and channel data private and outside version control.
+3. Send a harmless check-in. Wait for a phone reply in `inbox` and answer it in the same thread. Report any unfinished pairing or handoff step. Leave documents untouched. Share the bookmarkable address, channel path and instructions to reopen the same channel after a restart.
+
+### What the review looks like
 
 In this fictional example, the score went from 72 to 78. Ask for the difference in points. Check the returned edit from **6% to 6 points**, read the calculation and approve it or send it back.
 
