@@ -1,35 +1,39 @@
-<p align="center">
-  <img src="docs/inkproof.svg" width="100%" alt="InkProof 手机审阅台。手机逐条批注，原会话接着改。">
-</p>
+# InkProof
 
-<p align="center">
-  <a href="#一键部署"><strong>一键部署</strong></a> · <a href="#本机试玩">免账号试玩</a> · <a href="#接入原会话">接入 Codex</a> · <a href="docs/pairing.md">手机配对</a> · <a href="docs/remote.md">远程访问</a> · <a href="README.en.md">English</a>
-</p>
+**Reply from your phone. Keep the work in the same Codex session.**
 
-**评审里有 20 条意见，在手机上只回第 7 条，电脑上的 Codex 能接着改吗？**
+[简体中文](README.zh-CN.md) · [Set up phone review](#one-prompt-setup) · [Local preview](#try-it-locally) · [Connect an agent](#connect-an-agent) · [Pair your phone](#use-your-phone)
 
-写论文、改文案或审代码时，直接在手机浏览器里对着原文回复。原会话收到要求，沿用项目里的资料和规则继续修改。你在同一条讨论里核对前后差异，再决定通过还是退回。
+Halfway through a thesis, a copy edit or a code review, you leave your desk. Codex posts 20 comments. Open number seven on your phone, reply beside the source passage and check the revision in that same thread.
 
-## 一键部署
+## One-prompt setup
 
-在**要审阅的项目**里发给正在工作的 Codex。电脑需要 Python 3.10+，手机用浏览器即可。沿用当前会话的模型，无需单独的 API Key。
+Paste this in the current Codex session in the project you want to review. InkProof uses the existing agent. It needs no separate model key.
 
 ```text
-按 https://github.com/wind127/InkProof 的 README「正式部署」接通当前项目和手机，缺配置再问我，带我配对并验证双向收发。
+Use README.md in https://github.com/wind127/InkProof. Pair my phone with this project and verify two-way replies. Ask only for missing settings.
 ```
 
-### 正式部署
+### Phone setup
 
-1. 按[一次性准备](docs/codex-skill.md#一次性准备)把源码放在固定目录。在源码根目录的独立虚拟环境运行 `python -m pip install .`，确认该环境下 `inkproof guide` 可运行。保留已有同名 Skill 和通道。可直接读取源码中的 [Skill](skills/inkproof/SKILL.md)，无需改全局配置。
-2. 按 Skill 的 `session.py` 步骤绑定**用户项目目录**，建立或复用 `.inkproof-review`。默认同一可信 Wi-Fi，先检查服务状态，缺少可用地址时再问。按[配对指南](docs/pairing.md)提供本机二维码和证书指纹，由本人核对并扫码。仅在明确要求跨网时配置[远程组件](docs/remote.md)和必要授权。不要上传配对码、私钥或讨论记录。
-3. 在原会话发一条无敏感内容的确认消息。手机回复后，原会话用 `inbox` 收到并回传答复，手机能看到答复才算接通。未完成扫码或回信时注明还差哪一步。不要自行读取稿件或改文件。
-4. 给出可收藏的固定首页、项目通道位置和恢复办法。电脑与服务需保持在线。重启后在同一项目让 Codex 复用原通道，按[接入指南](docs/codex-skill.md)继续收件。通道目录含明文与设备凭据，请勿提交到 Git。
+1. Follow the [setup guide](docs/codex-skill.md). Keep the source in a stable folder. Install with `python -m pip install .` inside a Python 3.10+ virtual environment, then check `inkproof guide`. Reuse existing settings and channels. The [skill](skills/inkproof/SKILL.md) can run from the source folder.
+2. Use the skill’s `session.py` to open or resume `.inkproof-review` in the **user’s project**. Start with [trusted Wi-Fi](#use-your-phone). Have the owner verify the certificate fingerprint and scan the private QR code. Enable remote access only on request. Keep pairing links, keys and channel data private and outside version control.
+3. Send a harmless check-in. Wait for a phone reply in `inbox` and answer it in the same thread. Report any unfinished pairing or handoff step. Leave documents untouched. Share the bookmarkable address, channel path and instructions to reopen the same channel after a restart.
 
-[手动接入原会话](#接入原会话) · [可选本机预览](#本机试玩)
+### What the review looks like
 
-## 本机试玩
+In this fictional example, the score went from 72 to 78. Ask for the difference in points. Check the returned edit from **6% to 6 points**, read the calculation and approve it or send it back.
 
-以下预填示例只供预览，不连接手机。需要 Git 和 Python 3.10+，无需安装额外依赖。系统使用 `python3` 时请替换最后一行的 `python`。
+<p align="center">
+  <img src="docs/mobile-review.png" width="304" alt="Phone review showing a score increase from 72 to 78. The author asks to keep both scores and report the point difference.">
+  <img src="docs/mobile-diff.png" width="304" alt="The agent replaces 6% with 6 points, explains the calculation, and offers the author a choice to accept or return the change.">
+</p>
+
+**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local inbox until the session resumes. The interface and CLI prompts are in Simplified Chinese. Messages can be in any language.
+
+## Try it locally
+
+With Python 3.10 or later, run these commands on your computer. The preview uses only the standard library.
 
 ```sh
 git clone https://github.com/wind127/InkProof.git
@@ -37,92 +41,44 @@ cd InkProof
 python -m examples.preview
 ```
 
-也可[下载 ZIP](https://github.com/wind127/InkProof/archive/refs/heads/main.zip)，解压后在仓库根目录运行最后一行。用**电脑浏览器**打开终端中的完整链接，保留 `#` 后面的内容，勿转发。按 Ctrl+C 停止试玩并清除临时记录。
+Open the **full URL**, including the fragment after `#`, in the browser on that computer. The first thread has a proposed change. Choose **通过** to accept it or **退回** to request another pass, then confirm. Use **意见清单** to open the other two threads and leave a comment. The replies are preloaded. No AI account, model, or manuscript is involved. Ctrl+C closes the preview and clears its temporary workspace.
 
-### 从「6%」到「6 分」
+## Connect an agent
 
-在第 1 条里，平均分从 72 升到 78。对照手机上的要求和修改结果，确认 `78 − 72 = 6`，再点「通过」或「退回」。切到第 2、3 条，还可以提问。试玩不会自动回信。
+**Using Codex?** Follow the [one-time setup guide in Chinese](docs/codex-skill.md) for the optional [InkProof skill](skills/inkproof/SKILL.md). In your existing conversation, try this prompt.
 
-<p align="center">
-  <img src="docs/mobile-review.png" width="304" alt="在手机上对照原文回复，要求保留 72 分和 78 分">
-  <img src="docs/mobile-diff.png" width="304" alt="同一条讨论中对照 6% 和 6 分，检查计算过程后通过或退回">
-</p>
+> $inkproof Review chapter 4 and send each issue to my phone over mobile data. Wait here for my replies. Only edit what I approve, verify the changes, and send them back for review.
 
-**要在自己的手机上操作，请先[接入原会话](#接入原会话)并配对。** 电脑和服务需要保持在线。原会话暂停后，已送达的反馈会留在电脑收件箱里。
+The first remote connection requires authorization on the computer and pairing in your phone browser. To connect an agent manually, follow the steps below.
 
-## 离开电脑后，怎么接着改？
-
-- **核对上下文。** 展开当前意见即可查看对应原文。InkProof 只收发工作区选出的内容。
-- **下车前没写完，稍后接着写。** 草稿按条目暂存在当前标签页。切换网络后，页面先检查电脑是否已经收到，再补发点过发送的消息。同一条有新回复时，先请你核对。
-- **一眼看清哪句话动了。** 工作区发回修改前后文本时，页面标出增删。你可以针对这一版退回重改，之前的要求和每一轮结果都留在原处。
-
-同样的流程也适合核对[产品文案](docs/relay-feedback.png)、[查看文案改动](docs/relay-result.png)，或讨论代码和实验记录。Word、LaTeX、Markdown 或 PDF 的读取、修改和验证由原工作区负责。
-
-## 接入原会话
-
-**使用 Codex？** 按[一次性设置指南](docs/codex-skill.md)接入 [InkProof Skill](skills/inkproof/SKILL.md) 后，在已有项目的对话里说一句就行。
-
-> $inkproof 评审第四章，逐条发到手机。我用流量访问，在本会话等我回复，只改我确认的部分，核验后发回让我验收。
-
-初次使用远程入口需要在电脑上授权，再用手机浏览器配对。以后在同一通道打开收藏的首页即可。[指南](docs/codex-skill.md)也提供免安装 Skill 的用法。
-
-<details>
-<summary>手动接入 Codex 或其他 Agent</summary>
-
-在电脑上进入 InkProof 源码目录，运行 `python -m pip install .`。接着在你的项目目录新建一条通道。请确保终端与 Agent 都能运行同一环境的 `inkproof`。
+From the repository root, install with `python -m pip install .` in the environment your agent can use. Then, from your project directory, create a channel once and start the server.
 
 ```sh
-inkproof -w .inkproof-review relay "第四章审阅"
+inkproof -w .inkproof-review relay "Chapter 4"
+inkproof -w .inkproof-review serve --port 0
 ```
 
-**选择一个入口，保持电脑和服务在线。** 新建通道只需一次，重启时沿用原目录，重新运行对应的服务命令。
-
-| 在哪里审阅 | 在电脑上运行 |
-| --- | --- |
-| 本机浏览器 | `inkproof -w .inkproof-review serve --port 0`，打开终端给出的完整链接 |
-| 同一可信 Wi-Fi | `inkproof -w .inkproof-review serve --lan --pair --qr`，先按[配对指南](docs/pairing.md)核验证书 |
-| 4G、5G 或其他 Wi-Fi | 先在电脑上[安装可选的 Tailscale Funnel 组件](docs/remote.md)，再运行 `inkproof -w .inkproof-review serve --remote --remote-page` |
-
-远程访问默认关闭。启用后，手机用系统相机扫码，在常用浏览器点「配对并打开」，收藏打开后的 HTTPS 首页。手机无需安装 App、VPN 或证书。配对码只能使用一次，浏览器授权最长 90 天，可在电脑端撤销。
-
-**把下面这段话交给已经了解项目的 Codex 会话。** 其他能执行命令和读写 JSON 的 Agent 也可以使用[收发协议](docs/relay.md)。
+Leave the server running. Ask your current agent to work from the same directory.
 
 ```text
-先运行 inkproof guide。使用当前项目里的 .inkproof-review 通道，
-后续命令都在子命令前加 -w .inkproof-review。
-请评审第四章，逐条发来原文、问题和建议，等我在手机上回复。
-在本会话运行 inkproof -w .inkproof-review inbox --wait 300 收件。
-收到疑问先答复，只按我明确同意的范围修改。
-改完核验，用 result 发回修改前后原文和核验说明，等我验收。
+Run inkproof guide. Use -w .inkproof-review before each subcommand.
+Review chapter 4. Send each issue with its context as a separate thread.
+Use inkproof -w .inkproof-review inbox --wait 300 in this session to read replies.
+Answer questions first. Edit only what I approve. Send each revision back as a
+result with before, after and verification, then wait for my decision.
 ```
 
-</details>
+The agent can be Codex or any tool that can run the CLI and exchange JSON. If the session stops, submitted replies stay in SQLite on your computer. Resume that session and run `inkproof -w .inkproof-review inbox` to pick them up. InkProof cannot wake a closed session.
 
-**消息发出后，什么时候会改？** 原会话正在等消息时，可以直接接着处理。「工作区已收」代表收件确认，实际进度看后续答复和结果。若会话已停止，反馈会留在电脑的 SQLite 收件箱。恢复原会话后运行 `inkproof -w .inkproof-review inbox` 即可继续。InkProof 不会自行唤醒会话或另开模型任务。
+## Use your phone
 
-## 记录和隐私
+Run one of the following server commands in place of the local-only command above. The detailed setup guides are in Chinese.
 
-已送达的讨论保存在电脑上，可用 `inkproof -w .inkproof-review status` 回看。未发送的草稿可能随标签页关闭或浏览器数据清理而丢失。工作区和导出的记录包含明文，请勿公开或提交到 Git。
+- **Trusted Wi-Fi** — Use `inkproof -w .inkproof-review serve --lan --pair --qr`. Follow the [pairing guide](docs/pairing.md) to verify the local certificate before pairing.
+- **Mobile data or another Wi-Fi network** — Set up the [optional Tailscale Funnel helper](docs/remote.md) on your computer first. Run `inkproof -w .inkproof-review serve --remote --remote-page`. Authorize the node on the computer, scan the one-time code with your phone, then bookmark the HTTPS home page. No phone app, VPN, or custom certificate is needed for this mode.
 
-<details>
-<summary>查看设备、撤销授权和导出本轮记录</summary>
+Keep the computer online. Browser authorization lasts up to 90 days. Pair each origin separately. List devices with `inkproof -w .inkproof-review devices` and revoke one with `inkproof -w .inkproof-review revoke DEVICE_ID`.
 
-在相同项目目录另开终端。撤销时将 `设备ID` 换成第一行列出的对应值。
+Keep drafts in the same tab. After a network interruption, InkProof checks which submitted replies reached the computer before retrying. An update in the same thread pauses retries for your review. Closing the tab may discard unsent drafts. The local database and exported transcripts contain plain text. Keep them, pairing links, and keys private.
 
-```sh
-inkproof -w .inkproof-review devices
-inkproof -w .inkproof-review revoke 设备ID
-inkproof -w .inkproof-review report .inkproof-review/讨论记录.md
-```
-
-远程入口使用公开域名，未配对的浏览器只能看到配对界面。请勿分享一次性链接、密钥或二维码。需要停用远程入口时，运行 `inkproof -w .inkproof-review stop-remote`。详见[远程访问和隐私边界](docs/remote.md)。
-
-</details>
-
-## 继续了解
-
-- [接入协议与多轮示例](docs/relay.md) · [手机配对与设备管理](docs/pairing.md) · [跨网络访问](docs/remote.md)
-- [兼容文档模式](docs/document-mode.md) · [支持格式与限制](docs/formats.md) · [文档模式评测](docs/evaluation.md)
-- [参与开发和测试](CONTRIBUTING.md) · [反馈问题](https://github.com/wind127/InkProof/issues) · [MIT 许可证](LICENSE)
-
-[![检查工作流](https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/wind127/InkProof/actions/workflows/checks.yml)
+[Agent protocol](docs/relay.md) · [Legacy document mode](docs/document-mode.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
