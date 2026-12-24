@@ -1,14 +1,32 @@
+<p align="center">
+  <img src="docs/inkproof.svg" width="100%" alt="InkProof: mobile review desk. Reply comment by comment from your phone while your original Codex session keeps working.">
+</p>
+
+<p align="center">
+  <strong>English</strong> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="#one-prompt-setup"><strong>One-prompt setup</strong></a> ·
+  <a href="#try-it-locally">Local preview</a> ·
+  <a href="#connect-an-agent">Connect Codex</a> ·
+  <a href="#use-your-phone">Pair phone</a>
+</p>
+
+<p align="center">
+  <a href="#records-and-privacy"><img src="https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square" alt="Local-first"></a>
+  <a href="#try-it-locally"><img src="https://img.shields.io/badge/python-3.10%2B-3265bc?style=flat-square" alt="Python 3.10+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-536579?style=flat-square" alt="MIT license"></a>
+  <a href="https://github.com/wind127/InkProof/actions/workflows/checks.yml"><img src="https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
+</p>
+
 # InkProof
 
 **Reply from your phone. Keep the work in the same Codex session.**
 
-[简体中文](README.zh-CN.md) · [Set up phone review](#one-prompt-setup) · [Local preview](#try-it-locally) · [Connect an agent](#connect-an-agent) · [Pair your phone](#use-your-phone)
-
-Halfway through a thesis, a copy edit or a code review, you leave your desk. Codex posts 20 comments. Open number seven on your phone, reply beside the source passage and check the revision in that same thread.
+Halfway through a thesis, a copy edit or a code review, you step away from your desk. Codex posts 20 comments. Open number seven on your phone, reply right beside the source passage, and inspect the before/after diff in that same thread before approving or sending it back.
 
 ## One-prompt setup
 
-Paste this in the current Codex session in the project you want to review. InkProof uses the existing agent. It needs no separate model key.
+Paste this into the active Codex session inside the project you want to review. Requires Python 3.10+ on your computer and a browser on your phone. InkProof uses your existing session and needs no separate API key.
 
 ```text
 Use README.md in https://github.com/wind127/InkProof. Pair my phone with this project and verify two-way replies. Ask only for missing settings.
@@ -16,24 +34,33 @@ Use README.md in https://github.com/wind127/InkProof. Pair my phone with this pr
 
 ### Phone setup
 
-1. Follow the [setup guide](docs/codex-skill.md). Keep the source in a stable folder. Install with `python -m pip install .` inside a Python 3.10+ virtual environment, then check `inkproof guide`. Reuse existing settings and channels. The [skill](skills/inkproof/SKILL.md) can run from the source folder.
-2. Use the skill’s `session.py` to open or resume `.inkproof-review` in the **user’s project**. Start with [trusted Wi-Fi](#use-your-phone). Have the owner verify the certificate fingerprint and scan the private QR code. Enable remote access only on request. Keep pairing links, keys and channel data private and outside version control.
-3. Send a harmless check-in. Wait for a phone reply in `inbox` and answer it in the same thread. Report any unfinished pairing or handoff step. Leave documents untouched. Share the bookmarkable address, channel path and instructions to reopen the same channel after a restart.
+1. Follow the [setup guide](docs/codex-skill.md). Keep the source in a stable folder, install with `python -m pip install .` inside a Python 3.10+ virtual environment and verify `inkproof guide`. Reuse existing settings and channels; the [skill](skills/inkproof/SKILL.md) can also run directly from the source folder.
+2. Use the skill's `session.py` to open or resume `.inkproof-review` in the **user's project**. Default to [trusted Wi-Fi](#use-your-phone): have the owner verify the local certificate fingerprint and scan the private QR code. Enable remote access only on request. Keep pairing links, keys and channel data private and out of Git.
+3. Send a harmless check-in from the active session. Wait for a phone reply via `inbox`, answer it in the same thread and confirm the phone receives the reply. Report any unfinished step and leave project files untouched.
+4. Share the bookmarkable home URL, channel path and steps to reopen the same channel after a restart.
 
 ### What the review looks like
 
-In this fictional example, the score went from 72 to 78. Ask for the difference in points. Check the returned edit from **6% to 6 points**, read the calculation and approve it or send it back.
+In this fictional example, the average score rose from 72 to 78. Reply on your phone to keep both scores and report the difference in points. Review the returned edit from **6% to 6 points**, verify `78 − 72 = 6` and approve or return it.
 
 <p align="center">
   <img src="docs/mobile-review.png" width="304" alt="Phone review showing a score increase from 72 to 78. The author asks to keep both scores and report the point difference.">
   <img src="docs/mobile-diff.png" width="304" alt="The agent replaces 6% with 6 points, explains the calculation, and offers the author a choice to accept or return the change.">
 </p>
 
-**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local inbox until the session resumes. The interface and CLI prompts are in Simplified Chinese. Messages can be in any language.
+**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local SQLite inbox until the session resumes. The UI and CLI prompts are in Simplified Chinese; messages can be in any language.
+
+## How it works away from your desk
+
+- **Read beside the source.** Expand any thread to inspect the exact passage. InkProof only sends and receives items chosen by your workspace.
+- **Drafts survive commutes.** Unsent drafts stay in the active tab per thread. After a network switch, the page checks what already reached your computer before retrying, and pauses for your check if a thread has a newer reply.
+- **Inspect exact edits.** When the agent returns a revision, InkProof highlights additions and deletions inline. Return a revision for another pass while keeping earlier requests and diffs intact.
+
+The same relay works for reviewing [product copy](docs/relay-feedback.png), [checking copy edits](docs/relay-result.png) or discussing code and experiment logs. Reading, editing and verifying Word, LaTeX, Markdown or PDF files remains in the original workspace.
 
 ## Try it locally
 
-With Python 3.10 or later, run these commands on your computer. The preview uses only the standard library.
+With Python 3.10+, run these commands on your computer. The preview uses only the Python standard library and needs no phone, account or model.
 
 ```sh
 git clone https://github.com/wind127/InkProof.git
@@ -41,24 +68,24 @@ cd InkProof
 python -m examples.preview
 ```
 
-Open the **full URL**, including the fragment after `#`, in the browser on that computer. The first thread has a proposed change. Choose **通过** to accept it or **退回** to request another pass, then confirm. Use **意见清单** to open the other two threads and leave a comment. The replies are preloaded. No AI account, model, or manuscript is involved. Ctrl+C closes the preview and clears its temporary workspace.
+Open the **full URL**, including the fragment after `#`, in a browser on that computer. Choose **通过** (Approve) or **退回** (Return) on thread 1, or inspect threads 2 and 3 under **意见清单**. Press `Ctrl+C` to stop and clear the temporary preview state.
 
 ## Connect an agent
 
-**Using Codex?** Follow the [one-time setup guide in Chinese](docs/codex-skill.md) for the optional [InkProof skill](skills/inkproof/SKILL.md). In your existing conversation, try this prompt.
+**Using Codex?** Follow the [one-time setup guide (Chinese)](docs/codex-skill.md) for the optional [InkProof skill](skills/inkproof/SKILL.md), then prompt in your existing session:
 
 > $inkproof Review chapter 4 and send each issue to my phone over mobile data. Wait here for my replies. Only edit what I approve, verify the changes, and send them back for review.
 
-The first remote connection requires authorization on the computer and pairing in your phone browser. To connect an agent manually, follow the steps below.
+<details>
+<summary>Connect Codex or another agent manually</summary>
 
-From the repository root, install with `python -m pip install .` in the environment your agent can use. Then, from your project directory, create a channel once and start the server.
+Install InkProof into the environment your agent uses (`python -m pip install .`), then create a channel once inside your project directory:
 
 ```sh
 inkproof -w .inkproof-review relay "Chapter 4"
-inkproof -w .inkproof-review serve --port 0
 ```
 
-Leave the server running. Ask your current agent to work from the same directory.
+Leave the server running (see modes below) and ask your active agent in the same directory:
 
 ```text
 Run inkproof guide. Use -w .inkproof-review before each subcommand.
@@ -68,17 +95,36 @@ Answer questions first. Edit only what I approve. Send each revision back as a
 result with before, after and verification, then wait for my decision.
 ```
 
-The agent can be Codex or any tool that can run the CLI and exchange JSON. If the session stops, submitted replies stay in SQLite on your computer. Resume that session and run `inkproof -w .inkproof-review inbox` to pick them up. InkProof cannot wake a closed session.
+Any agent that runs CLI commands and exchanges JSON can use the [agent protocol](docs/relay.md). InkProof cannot wake a closed session.
+
+</details>
 
 ## Use your phone
 
-Run one of the following server commands in place of the local-only command above. The detailed setup guides are in Chinese.
+Choose how your phone reaches the server (detailed guides are in Chinese):
 
-- **Trusted Wi-Fi** — Use `inkproof -w .inkproof-review serve --lan --pair --qr`. Follow the [pairing guide](docs/pairing.md) to verify the local certificate before pairing.
-- **Mobile data or another Wi-Fi network** — Set up the [optional Tailscale Funnel helper](docs/remote.md) on your computer first. Run `inkproof -w .inkproof-review serve --remote --remote-page`. Authorize the node on the computer, scan the one-time code with your phone, then bookmark the HTTPS home page. No phone app, VPN, or custom certificate is needed for this mode.
+| Where you review | Command on your computer |
+| --- | --- |
+| Local browser | `inkproof -w .inkproof-review serve --port 0` and open the printed URL |
+| Same trusted Wi-Fi | `inkproof -w .inkproof-review serve --lan --pair --qr` — verify the local cert via [pairing guide](docs/pairing.md) |
+| Mobile data or another Wi-Fi | Set up the [optional Tailscale Funnel helper](docs/remote.md), then run `inkproof -w .inkproof-review serve --remote --remote-page` |
 
-Keep the computer online. Browser authorization lasts up to 90 days. Pair each origin separately. List devices with `inkproof -w .inkproof-review devices` and revoke one with `inkproof -w .inkproof-review revoke DEVICE_ID`.
+Remote access is off by default. Browser authorization lasts up to 90 days per origin and requires no phone app, VPN or custom certificate in remote mode.
 
-Keep drafts in the same tab. After a network interruption, InkProof checks which submitted replies reached the computer before retrying. An update in the same thread pauses retries for your review. Closing the tab may discard unsent drafts. The local database and exported transcripts contain plain text. Keep them, pairing links, and keys private.
+## Records and privacy
 
-[Agent protocol](docs/relay.md) · [Legacy document mode](docs/document-mode.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
+Delivered threads stay in local SQLite on your computer (`inkproof -w .inkproof-review status`). Closing the tab may discard unsent drafts. The channel folder and exported transcripts contain plain text—never commit or publish them.
+
+<details>
+<summary>Manage paired devices and export transcripts</summary>
+
+```sh
+inkproof -w .inkproof-review devices
+inkproof -w .inkproof-review revoke DEVICE_ID
+inkproof -w .inkproof-review report .inkproof-review/transcript.md
+inkproof -w .inkproof-review stop-remote
+```
+
+</details>
+
+[Agent protocol](docs/relay.md) · [Pairing guide](docs/pairing.md) · [Remote access](docs/remote.md) · [Legacy document mode](docs/document-mode.md) · [Formats & limits](docs/formats.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

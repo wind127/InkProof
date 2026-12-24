@@ -3,7 +3,20 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="#一键部署"><strong>一键部署</strong></a> · <a href="#本机试玩">免账号试玩</a> · <a href="#接入原会话">接入 Codex</a> · <a href="docs/pairing.md">手机配对</a> · <a href="docs/remote.md">远程访问</a>
+  <a href="README.md">English</a> ·
+  <strong>简体中文</strong> ·
+  <a href="#一键部署"><strong>一键部署</strong></a> ·
+  <a href="#本机试玩">免账号试玩</a> ·
+  <a href="#接入原会话">接入 Codex</a> ·
+  <a href="docs/pairing.md">手机配对</a> ·
+  <a href="docs/remote.md">远程访问</a>
+</p>
+
+<p align="center">
+  <a href="#记录和隐私"><img src="https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square" alt="本地优先"></a>
+  <a href="#本机试玩"><img src="https://img.shields.io/badge/python-3.10%2B-3265bc?style=flat-square" alt="Python 3.10+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-536579?style=flat-square" alt="MIT 许可证"></a>
+  <a href="https://github.com/wind127/InkProof/actions/workflows/checks.yml"><img src="https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main" alt="检查工作流"></a>
 </p>
 
 **评审里有 20 条意见，在手机上只回第 7 条，电脑上的 Codex 能接着改吗？**
@@ -124,5 +137,3 @@ inkproof -w .inkproof-review report .inkproof-review/讨论记录.md
 - [接入协议与多轮示例](docs/relay.md) · [手机配对与设备管理](docs/pairing.md) · [跨网络访问](docs/remote.md)
 - [兼容文档模式](docs/document-mode.md) · [支持格式与限制](docs/formats.md) · [文档模式评测](docs/evaluation.md)
 - [参与开发和测试](CONTRIBUTING.md) · [反馈问题](https://github.com/wind127/InkProof/issues) · [MIT 许可证](LICENSE)
-
-[![检查工作流](https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/wind127/InkProof/actions/workflows/checks.yml)
