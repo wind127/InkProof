@@ -157,7 +157,8 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
 
   function tag(item) {
     const name = badge(item);
-    return `<span class="r-tag${name === '待验收' ? ' r-gold' : ''}">${esc(name)}</span>`;
+    const tone = name === '待验收' ? ' r-gold' : name === '已通过' ? ' r-done' : name === '已退回' ? ' r-warn' : '';
+    return `<span class="r-tag${tone}">${esc(name)}</span>`;
   }
 
   function renderList() {
@@ -201,8 +202,16 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
         if (j === m || (i < n && matches[at + width] >= matches[at + 1])) i++;
         else j++;
       }
-      if (i > fromA) left += '<del>' + esc(a.slice(start + fromA, start + i).join('')) + '</del>';
-      if (j > fromB) right += '<ins>' + esc(b.slice(start + fromB, start + j).join('')) + '</ins>';
+      if (i > fromA) {
+        const chunk = a.slice(start + fromA, start + i).join('');
+        const m = chunk.match(/^(\s*)([\s\S]*?\S)(\s*)$/);
+        left += m ? esc(m[1]) + '<del>' + esc(m[2]) + '</del>' + esc(m[3]) : '<del>' + esc(chunk) + '</del>';
+      }
+      if (j > fromB) {
+        const chunk = b.slice(start + fromB, start + j).join('');
+        const m = chunk.match(/^(\s*)([\s\S]*?\S)(\s*)$/);
+        right += m ? esc(m[1]) + '<ins>' + esc(m[2]) + '</ins>' + esc(m[3]) : '<ins>' + esc(chunk) + '</ins>';
+      }
       if (i < n && j < m) {
         const equal = esc(a[start + i]);
         left += equal;
@@ -221,9 +230,9 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
     const diff = both && compareText(before, after);
     const [a, b] = diff || [esc(before), esc(after)];
     return `<div class="r-changes">
-      ${both && !diff ? '<div>片段较长，显示完整前后文。</div>' : ''}
-      ${before != null ? `<div><b>修改前</b><p>${a || '（空）'}</p></div>` : ''}
-      ${after != null ? `<div><b>修改后</b><p>${b || '（空）'}</p></div>` : ''}
+      ${both && !diff ? '<div class="r-long">片段较长，显示完整前后文。</div>' : ''}
+      ${before != null ? `<div class="r-before"><b>修改前</b><p>${a || '（空）'}</p></div>` : ''}
+      ${after != null ? `<div class="r-after"><b>修改后</b><p>${b || '（空）'}</p></div>` : ''}
     </div>`;
   }
 
