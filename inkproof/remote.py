@@ -152,9 +152,9 @@ def _wait_origin(process, folder, page):
     raise ValueError("无法连接 Tailscale，请检查网络和节点授权后重新启动")
 
 
-def _run_bridge(process, desk, folder, qr, page):
+def _run_bridge(process, desk, folder, qr, page, *, desktop=None):
     origin = _wait_origin(process, folder, page)
-    with ReviewServer(desk, "127.0.0.1", 0, remote_origin=origin) as web:
+    with ReviewServer(desk, "127.0.0.1", 0, remote_origin=origin, desktop=desktop) as web:
         web.bridge_key = secrets.token_hex(32).encode("ascii")
         process.stdin.write(f"{web.server_port} {web.bridge_key.decode()}\n")
         process.stdin.flush()
@@ -190,7 +190,7 @@ def _run_bridge(process, desk, folder, qr, page):
         raise ValueError("远程连接服务已停止，请重新运行 serve --remote")
 
 
-def serve_remote(desk, *, qr=False, page=False):
+def serve_remote(desk, *, qr=False, page=False, desktop=None):
     folder, name = _channel(desk)
     binary = _helper()
     with _exclusive(folder), _process(binary, folder, name) as process:
@@ -200,7 +200,7 @@ def serve_remote(desk, *, qr=False, page=False):
             _page(folder, "正在连接 Tailscale，请保持电脑联网。")
             print("请在这台电脑上打开", folder / "remote.html", flush=True)
         try:
-            _run_bridge(process, desk, folder, qr, page)
+            _run_bridge(process, desk, folder, qr, page, desktop=desktop)
         except ValueError as exc:
             status = str(exc)
             raise

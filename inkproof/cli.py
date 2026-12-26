@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import channel
 from .pairing import ACCESS_DIR, Pairing
-from .server import secure_origin, serve, show_invite
+from .server import check_desktop_access, secure_origin, serve, show_invite, unique_fields
 from .store import Workspace, read_source
 
 
@@ -21,13 +21,7 @@ def _packet(path):
     if len(raw) > 8_388_608:
         raise ValueError("一次最多导入 8 MiB，请分批提交")
 
-    def unique(items):
-        obj = dict(items)
-        if len(obj) != len(items):
-            raise ValueError("JSON 对象包含重复字段")
-        return obj
-
-    packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+    packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_fields)
     if not isinstance(packet, dict):
         raise ValueError("请输入一个 JSON 对象")
     return packet
@@ -63,6 +57,11 @@ def parser():
             )
             web.add_argument(
                 "--codex", action="store_true", help="仅兼容文档模式，另启本机 Codex CLI 评审和试改"
+            )
+            web.add_argument(
+                "--desktop-controls",
+                action="store_true",
+                help="允许在手机上切换 Windows 桌面端原会话的模型和推理强度（仅中转模式）",
             )
     pair = sub.add_parser("pair", help="为运行中的 HTTPS 服务生成新的单次配对链接")
     site = pair.add_mutually_exclusive_group(required=True)
@@ -119,13 +118,10 @@ def run(args):
         print(f"已建立工作区 {folder}，导入 {len(reviews)} 条意见。")
         return
     if cmd in ("demo", "serve"):
-        if cmd == "serve" and args.remote:
-            if args.cert or args.key or args.pair or args.codex or args.port != 8787:
-                raise ValueError("--remote 自行配置 HTTPS 和配对，仅适用于中转通道，请去掉其他服务选项")
-            from .remote import serve_remote
-
-            return serve_remote(desk, qr=args.qr, page=args.remote_page)
-        if cmd == "serve" and args.remote_page:
+        remote = cmd == "serve" and args.remote
+        if remote and (args.cert or args.key or args.pair or args.codex or args.port != 8787):
+            raise ValueError("--remote 自行配置 HTTPS 和配对，仅适用于中转通道，请去掉其他服务选项")
+        if cmd == "serve" and args.remote_page and not remote:
             raise ValueError("--remote-page 只能与 --remote 同时使用")
         if cmd == "demo":
             from .demo import demo
@@ -136,15 +132,33 @@ def run(args):
                 raise ValueError("演示不能使用真实论文的工作区")
         if not 0 <= args.port <= 65535:
             raise ValueError("端口须为 0 到 65535")
+        host = "0.0.0.0" if args.lan else args.host
+        desktop = None
+        if cmd == "serve" and args.desktop_controls:
+            state, _ = desk.read()
+            check_desktop_access(state.get("mode") == "relay", args.codex, host, args.pair or args.cert)
+            if (args.cert is None) != (args.key is None):
+                raise ValueError("请同时指定 --cert 和 --key")
+            from .desktop import DesktopControls
+
+            # Keep the original round even if a folder is replaced during startup.
+            desk.expected = state["round"]
+            desktop = DesktopControls.bind()
+            print("已启用桌面控制。获授权的设备可以更改原会话的模型和推理强度，可能增加额度消耗。")
+        if remote:
+            from .remote import serve_remote
+
+            return serve_remote(desk, qr=args.qr, page=args.remote_page, desktop=desktop)
         serve(
             desk,
-            "0.0.0.0" if args.lan else args.host,
+            host,
             args.port,
             args.qr,
             codex=cmd == "serve" and args.codex,
             pair=args.pair,
             cert=args.cert,
             key=args.key,
+            desktop=desktop,
         )
         return
     if cmd in ("pair", "devices", "revoke"):

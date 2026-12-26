@@ -20,6 +20,26 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
 
 .r-row { display: flex; gap: 8px; align-items: center; }
 
+/* Desktop controls are mounted only for an explicitly enabled relay. */
+#tools #relay-desktop { color: var(--accent); min-width: 44px; }
+#relay-settings .sheet-head { position: sticky; top: 0; z-index: 1; background: var(--surface-paper); }
+.r-settings-read { margin-top: 14px; flex-wrap: wrap; }
+#relay-settings-status {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  flex: 1 1 165px;
+  white-space: pre-line;
+}
+#relay-settings-status:not(.error)::first-line { color: var(--ink-muted); font-size: 13px; font-weight: 500; }
+#relay-settings-status:empty { display: none; }
+#relay-settings-status.error { color: var(--diff-del-ink); }
+#relay-settings .r-row button { flex: none; padding-inline: 12px; }
+#relay-options { margin-top: 16px; border-top: 1px solid var(--border-subtle); }
+#relay-options label { display: block; margin: 14px 0 5px; font-size: 14px; font-weight: 600; }
+#relay-options select { min-height: 44px; }
+#relay-options p { margin-top: 16px; font-size: 13px; }
+
 /* ── Relay Sidebar Queue ── */
 #relay-queue {
   min-height: 0;

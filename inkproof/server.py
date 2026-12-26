@@ -36,6 +36,13 @@ MIME = {
 MAX_JSON = 32 * 1024
 
 
+def unique_fields(items):
+    obj = dict(items)
+    if len(obj) != len(items):
+        raise ValueError("JSON 对象包含重复字段")
+    return obj
+
+
 def secure_origin(host, port):
     if not re.fullmatch(r"[a-zA-Z0-9.-]+", host) or host == "0.0.0.0":
         raise ValueError("请指定浏览器实际访问的 IP 地址或主机名")
@@ -52,6 +59,13 @@ def funnel_origin(origin):
     return origin
 
 
+def check_desktop_access(relay_mode, codex, host, secure):
+    if not relay_mode or codex:
+        raise ValueError("--desktop-controls 仅支持中转通道，不能与 --codex 合用")
+    if host != "127.0.0.1" and not secure:
+        raise ValueError("手机控制桌面设置需要 HTTPS 配对，请加 --pair")
+
+
 class ReviewServer(ThreadingHTTPServer):
     def __init__(
         self,
@@ -63,10 +77,16 @@ class ReviewServer(ThreadingHTTPServer):
         runner=None,
         tls=None,
         remote_origin=None,
+        desktop=None,
     ):
         self.workspace = workspace
         self.bridge_key = None
-        self.relay = workspace.read()[0].get("mode") == "relay"
+        state, _ = workspace.read()
+        self.relay = state.get("mode") == "relay"
+        self.desktop = desktop
+        if desktop is not None:
+            check_desktop_access(self.relay, codex, host, tls is not None)
+            self.desktop_round = state["round"]
         if self.relay and codex:
             raise ValueError("中转模式由原工作区收发消息，请去掉 --codex")
         self.tls = None
@@ -92,7 +112,7 @@ class ReviewServer(ThreadingHTTPServer):
         if self.pairing:
             if remote_origin is None:
                 self.origin = secure_origin(host, self.server_port)
-            self.cookie = "__Host-inkproof-" + workspace.read()[0]["round"]
+            self.cookie = "__Host-inkproof-" + state["round"]
 
     def finish_request(self, request, client_address):
         # Negotiate TLS on the worker thread. A phone's speculative connection
@@ -269,6 +289,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def relay_request(self, desk, route, query, body):
         # Phone clients cannot submit agent messages, advance receipts or start an AI job.
+        desktop = self.server.desktop
+        if desktop is not None and self.command == "POST" and route == "/api/desktop":
+            if self.headers.get_content_type() != "application/json":
+                return self.reply(415, {"error": "请提交 JSON"})
+            if query:
+                raise ValueError("桌面设置不接受查询参数")
+            payload = json.loads(body.decode(), object_pairs_hook=unique_fields)
+            if not isinstance(payload, dict) or not isinstance(payload.get("round"), str):
+                raise ValueError("请提供本轮编号")
+            state, _ = desk.read()
+            if (
+                state.get("mode") != "relay"
+                or state["round"] != self.server.desktop_round
+                or payload.pop("round") != state["round"]
+            ):
+                raise Conflict("中转通道已更换，请在电脑上重新绑定原会话")
+            return self.reply(200, desktop.handle(payload))
         if self.command == "POST" and route == "/api/action":
             if self.headers.get_content_type() != "application/json":
                 return self.reply(415, {"error": "请提交 JSON"})
@@ -286,7 +323,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(
                     200, {"unchanged": True, "round": state["round"], "version": state["version"]}
                 )
-            return self.reply(200, relay.public(state))
+            view = relay.public(state)
+            if desktop is not None and state["round"] == self.server.desktop_round:
+                view["desktopControls"] = True
+            return self.reply(200, view)
         return self.reply(404, {"error": "中转模式仅支持查看记录和提交反馈"})
 
     def do_GET(self):
@@ -328,7 +368,7 @@ def show_invite(pairing, link, qr):
         segno.make(url, micro=False).terminal(compact=True, border=2)
 
 
-def serve(desk, host, port, qr, codex=False, *, pair=False, cert=None, key=None):
+def serve(desk, host, port, qr, codex=False, *, pair=False, cert=None, key=None, desktop=None):
     if desk.read()[0].get("mode") == "relay" and codex:
         raise ValueError("中转模式由原工作区收发消息，请去掉 --codex")
     tls = None
@@ -348,7 +388,7 @@ def serve(desk, host, port, qr, codex=False, *, pair=False, cert=None, key=None)
             print(ca)
             print("SHA-256", fingerprint(ca))
         tls = (cert, key)
-    with ReviewServer(desk, host, port, codex=codex, tls=tls) as httpd:
+    with ReviewServer(desk, host, port, codex=codex, tls=tls, desktop=desktop) as httpd:
         if httpd.pairing:
             if httpd.jobs and httpd.jobs.status()["enabled"]:
                 print("已开启 Codex 直连，配对设备可以使用本机 Codex 账号和额度。")

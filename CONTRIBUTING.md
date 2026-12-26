@@ -17,7 +17,7 @@ python -m pytest -q
 
 | 改了哪里 | 怎么验证 |
 | --- | --- |
-| 手机收发或界面 | 安装浏览器后运行下面两条浏览器检查。检查窄屏、草稿、重连、退回和重试去重 |
+| 手机收发或界面 | 安装浏览器后运行下面的浏览器检查。检查窄屏、草稿、重连、退回和重试去重 |
 | 工作区协议 | 对照[收发约定](docs/relay.md)，验证原始留言、回复引用、收件确认和中断后重放 |
 | 远程入口 | 在仓库根目录运行 `go -C funnel test -mod=readonly -tags=ts_omit_logtail ./...` 和 `python -m pytest tests/test_remote_cli.py tests/test_remote_http.py`，见[远程验收](docs/remote.md) |
 | 文档模式 | 运行 `python scripts/evaluate.py --json reports/evaluation.json`。参见[用例与口径](docs/evaluation.md)，48 项只衡量文档操作 |
@@ -26,10 +26,11 @@ python -m pytest -q
 ```sh
 python -m playwright install chromium
 python scripts/relay_browser_check.py
+python scripts/desktop_browser_check.py
 python scripts/browser_check.py
 ```
 
-已安装 Edge 时，可跳过浏览器安装，在两个检查命令末尾加 `--channel msedge`。这些测试只需合成数据和本机连接。真机跨网络验收请使用专用示例通道。
+已安装 Edge 时，可跳过浏览器安装，在各检查命令末尾加 `--channel msedge`。这些测试只需合成数据和本机连接。桌面控制检查模拟模型菜单，不操作真实聊天。真机跨网络验收请使用专用示例通道。
 
 ## 提交前
 

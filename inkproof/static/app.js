@@ -92,9 +92,11 @@ async function request(path, data, signal) {
 // download over a mobile connection while the server is still making progress.
 async function requestJSON(path, data, controller = new AbortController()) {
   let timer;
+  // The desktop may need several window reads before it can confirm a selection.
+  const stall = path === 'desktop' ? 90000 : location.hostname.endsWith('.ts.net') ? 25000 : (data ? 15000 : 12000);
   const keepAlive = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => controller.abort(), location.hostname.endsWith('.ts.net') ? 25000 : (data ? 15000 : 12000));
+    timer = setTimeout(() => controller.abort(), stall);
   };
   keepAlive();
   try {

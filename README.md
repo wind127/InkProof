@@ -111,6 +111,10 @@ Choose how your phone reaches the server (detailed guides are in Chinese):
 
 Remote access is off by default. Browser authorization lasts up to 90 days per origin and requires no phone app, VPN or custom certificate in remote mode.
 
+### Optional desktop model controls
+
+On Windows with the Simplified Chinese Codex desktop interface, follow the [setup guide](docs/desktop-controls.md) to bind one visible conversation. Add `--desktop-controls` to the relay server command to let authorized devices select the model and reasoning level through a local cua-driver. Controls are off by default. Permission prompts require local action.
+
 ## Records and privacy
 
 Delivered threads stay in local SQLite on your computer (`inkproof -w .inkproof-review status`). Closing the tab may discard unsent drafts. The channel folder and exported transcripts contain plain text—never commit or publish them.

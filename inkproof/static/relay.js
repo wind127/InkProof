@@ -12,7 +12,104 @@ function forgetActiveRelay(draftKey) {
   } catch { /* Storage unavailable. */ }
 }
 
-// The relay only transports messages. The original workspace owns all edits.
+// Desktop operations are explicit and never enter the draft or retry queues.
+function mountDesktopControls(root, el, round, {requestJSON, icon, onAuthError}) {
+  el('refresh').insertAdjacentHTML('afterend', `
+    <button id="relay-desktop" class="bare" aria-haspopup="dialog" title="模型与推理强度">模型</button>`);
+  root.insertAdjacentHTML('beforeend', `
+    <dialog id="relay-settings" aria-labelledby="relay-settings-title">
+      <div class="sheet-head">
+        <h2 id="relay-settings-title">Codex 模型与推理强度</h2>
+        <button id="relay-settings-close" class="bare" aria-label="关闭设置">${icon('close')}</button>
+      </div>
+      <div class="sheet-body">
+        <p class="subject">请让电脑保持显示绑定的原会话。读取和切换时会短暂打开桌面菜单，权限提示需在电脑上处理。</p>
+        <div class="r-row r-settings-read">
+          <p id="relay-settings-status" role="status" aria-atomic="true"></p>
+          <button id="relay-inspect" class="outline">${icon('refresh')}读取设置</button>
+        </div>
+        <div id="relay-options" hidden>
+          <label for="relay-model">模型</label>
+          <div class="r-row">
+            <div class="pick"><select id="relay-model"></select>${icon('down')}</div>
+            <button id="relay-apply-model" class="primary" disabled>切换模型</button>
+          </div>
+          <label for="relay-level">推理强度</label>
+          <div class="r-row">
+            <div class="pick"><select id="relay-level"></select>${icon('down')}</div>
+            <button id="relay-apply-effort" class="primary" disabled>调整强度</button>
+          </div>
+          <p class="subject">只更改原会话的桌面设置。模型和强度会影响额度消耗，正在进行的推理可能沿用原设置。</p>
+        </div>
+      </div>
+    </dialog>`);
+  const dialog = el('settings'), status = el('settings-status'), inspect = el('inspect');
+  const model = el('model'), level = el('level'), options = el('options');
+  const setModel = el('apply-model'), setEffort = el('apply-effort');
+  let current, pending;
+
+  function sync() {
+    inspect.disabled = !!pending;
+    options.hidden = !current;
+    model.disabled = level.disabled = !!pending;
+    setModel.disabled = !!pending || !current || model.value === current.model;
+    setEffort.disabled = !!pending || !current || Number(level.value) === current.level;
+  }
+
+  async function submit(action, change = {}) {
+    if (pending || !dialog.open) return;
+    pending = new AbortController();
+    status.classList.remove('error');
+    status.textContent = action === 'inspect' ? '正在读取电脑设置…' : '正在切换并核对，请稍候…';
+    sync();
+    try {
+      const payload = {round, action, ...change};
+      if (action !== 'inspect') payload.revision = current.revision;
+      const result = await requestJSON('desktop', payload, pending);
+      if (!dialog.isConnected) return;
+      model.replaceChildren(...result.models.map(name => new Option(name, name)));
+      model.value = result.model;
+      level.replaceChildren(...Array.from({length: result.levels}, (_, i) => {
+        const suffix = i + 1 === result.level ? ' · ' + result.effort : '';
+        return new Option(`第 ${i + 1} 档${suffix}`, i + 1);
+      }));
+      level.value = result.level;
+      current = result;
+      status.textContent = `桌面已选\n${result.model} · ${result.effort}`;
+    } catch (error) {
+      if (!dialog.isConnected) return;
+      current = null;
+      status.classList.add('error');
+      status.textContent = error.status ? error.message : '未收到电脑确认。请重新读取设置，核对后再切换。';
+      if ([401, 403].includes(error.status)) onAuthError(error);
+    } finally {
+      pending = null;
+      sync();
+    }
+  }
+
+  el('desktop').onclick = () => dialog.showModal();
+  el('settings-close').onclick = () => dialog.close();
+  dialog.onclose = () => {
+    if (current && !pending) {
+      model.value = current.model;
+      level.value = current.level;
+      sync();
+    }
+  };
+  inspect.onclick = () => submit('inspect');
+  model.onchange = () => { level.value = current.level; sync(); };
+  level.onchange = () => { model.value = current.model; sync(); };
+  setModel.onclick = () => submit('model', {model: model.value});
+  setEffort.onclick = () => submit('effort', {level: Number(level.value)});
+  return () => {
+    pending?.abort();
+    dialog.close();
+    el('desktop').remove();
+  };
+}
+
+// The original workspace owns all edits.
 function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}) {
   const root = document.getElementById('relay');
   const el = id => document.getElementById('relay-' + id);
@@ -136,6 +233,8 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
       </footer>
     </main>
     <dialog id="relay-drawer" aria-label="意见清单"></dialog>`;
+  const destroyDesktop = initial.desktopControls === true
+    ? mountDesktopControls(root, el, initial.round, {requestJSON, icon, onAuthError}) : null;
   root.hidden = false;
 
   function receipt(message) {
@@ -567,6 +666,7 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
       clearTimeout(timer);
       polling?.abort();
       sending?.controller.abort();
+      destroyDesktop?.();
       small.removeEventListener('change', restoreList);
       el('drawer').close();
       root.onclick = null;

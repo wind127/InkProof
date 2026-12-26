@@ -113,6 +113,10 @@ inkproof -w .inkproof-review relay "第四章审阅"
 
 **消息发出后，什么时候会改？** 原会话正在等消息时，可以直接接着处理。「工作区已收」代表收件确认，实际进度看后续答复和结果。若会话已停止，反馈会留在电脑的 SQLite 收件箱。恢复原会话后运行 `inkproof -w .inkproof-review inbox` 即可继续。InkProof 不会自行唤醒会话或另开模型任务。
 
+## 在手机上切换模型和推理强度（可选）
+
+Windows 中文版 Codex 桌面用户可在中转通道的 `serve` 命令后加 `--desktop-controls`。先按[桌面控制指南](docs/desktop-controls.md)配置 cua-driver 并绑定原会话，再在手机上点「模型 → 读取设置」。此功能默认关闭，开启后该入口已授权的设备都能更改设置。电脑须保持原会话可见，权限弹窗只能在电脑端处理。
+
 ## 记录和隐私
 
 已送达的讨论保存在电脑上，可用 `inkproof -w .inkproof-review status` 回看。未发送的草稿可能随标签页关闭或浏览器数据清理而丢失。工作区和导出的记录包含明文，请勿公开或提交到 Git。
