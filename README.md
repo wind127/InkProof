@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="docs/inkproof.svg" width="100%" alt="InkProof: mobile review desk. Reply comment by comment from your phone while your original Codex session keeps working.">
-</p>
+# InkProof
 
 <p align="center">
   <strong>English</strong> ·
@@ -11,26 +9,24 @@
   <a href="#use-your-phone">Pair phone</a>
 </p>
 
+**Your draft says “up 6%.” The scores went from 72 to 78.** Reply from your phone, ask the original Codex session to use points and check the exact change before you approve it.
+
 <p align="center">
-  <a href="#records-and-privacy"><img src="https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square" alt="Local-first"></a>
-  <a href="#try-it-locally"><img src="https://img.shields.io/badge/python-3.10%2B-3265bc?style=flat-square" alt="Python 3.10+"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-536579?style=flat-square" alt="MIT license"></a>
-  <a href="https://github.com/wind127/InkProof/actions/workflows/checks.yml"><img src="https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
+  <img src="docs/mobile-review.png" width="304" alt="Phone review showing a score increase from 72 to 78. The author asks to keep both scores and report the point difference.">
+  <img src="docs/mobile-diff.png" width="304" alt="The agent replaces 6% with 6 points, explains the calculation, and offers the author a choice to accept or return the change.">
 </p>
 
-# InkProof
-
-**Reply from your phone. Keep the work in the same Codex session.**
-
-Halfway through a thesis, a copy edit or a code review, you step away from your desk. Codex posts 20 comments. Open number seven on your phone, reply right beside the source passage, and inspect the before/after diff in that same thread before approving or sending it back.
+The screenshots use fictional data. The same workflow works for thesis drafts, copy edits and code reviews.
 
 ## One-prompt setup
 
 Paste this into the active Codex session inside the project you want to review. Requires Python 3.10+ on your computer and a browser on your phone. InkProof uses your existing session and needs no separate API key.
 
 ```text
-Use README.md in https://github.com/wind127/InkProof. Pair my phone with this project and verify two-way replies. Ask only for missing settings.
+Follow https://github.com/wind127/InkProof to pair my phone with this Codex session and verify a reply both ways.
 ```
+
+You will need to verify the certificate and scan a private QR code on trusted Wi-Fi. **[Preview on this computer first](#try-it-locally)** to try the review without a phone.
 
 ### Phone setup
 
@@ -38,25 +34,6 @@ Use README.md in https://github.com/wind127/InkProof. Pair my phone with this pr
 2. Use the skill's `session.py` to open or resume `.inkproof-review` in the **user's project**. Default to [trusted Wi-Fi](#use-your-phone): have the owner verify the local certificate fingerprint and scan the private QR code. Enable remote access only on request. Keep pairing links, keys and channel data private and out of Git.
 3. Send a harmless check-in from the active session. Wait for a phone reply via `inbox`, answer it in the same thread and confirm the phone receives the reply. Report any unfinished step and leave project files untouched.
 4. Share the bookmarkable home URL, channel path and steps to reopen the same channel after a restart.
-
-### What the review looks like
-
-In this fictional example, the average score rose from 72 to 78. Reply on your phone to keep both scores and report the difference in points. Review the returned edit from **6% to 6 points**, verify `78 − 72 = 6` and approve or return it.
-
-<p align="center">
-  <img src="docs/mobile-review.png" width="304" alt="Phone review showing a score increase from 72 to 78. The author asks to keep both scores and report the point difference.">
-  <img src="docs/mobile-diff.png" width="304" alt="The agent replaces 6% with 6 points, explains the calculation, and offers the author a choice to accept or return the change.">
-</p>
-
-**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local SQLite inbox until the session resumes. The UI and CLI prompts are in Simplified Chinese; messages can be in any language.
-
-## How it works away from your desk
-
-- **Read beside the source.** Expand any thread to inspect the exact passage. InkProof only sends and receives items chosen by your workspace.
-- **Drafts survive commutes.** Unsent drafts stay in the active tab per thread. After a network switch, the page checks what already reached your computer before retrying, and pauses for your check if a thread has a newer reply.
-- **Inspect exact edits.** When the agent returns a revision, InkProof highlights additions and deletions inline. Return a revision for another pass while keeping earlier requests and diffs intact.
-
-The same relay works for reviewing [product copy](docs/relay-feedback.png), [checking copy edits](docs/relay-result.png) or discussing code and experiment logs. Reading, editing and verifying Word, LaTeX, Markdown or PDF files remains in the original workspace.
 
 ## Try it locally
 
@@ -69,6 +46,23 @@ python -m examples.preview
 ```
 
 Open the **full URL**, including the fragment after `#`, in a browser on that computer. Choose **通过** (Approve) or **退回** (Return) on thread 1, or inspect threads 2 and 3 under **意见清单**. Press `Ctrl+C` to stop and clear the temporary preview state.
+
+**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local SQLite inbox until the session resumes. The UI and CLI prompts are in Simplified Chinese; messages can be in any language.
+
+<p align="center">
+  <a href="#records-and-privacy"><img src="https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square" alt="Local-first"></a>
+  <a href="#try-it-locally"><img src="https://img.shields.io/badge/python-3.10%2B-3265bc?style=flat-square" alt="Python 3.10+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-536579?style=flat-square" alt="MIT license"></a>
+  <a href="https://github.com/wind127/InkProof/actions/workflows/checks.yml"><img src="https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
+</p>
+
+## How it works away from your desk
+
+- **Read beside the source.** Expand any thread to inspect the exact passage. InkProof only sends and receives items chosen by your workspace.
+- **Drafts survive commutes.** Unsent drafts stay in the active tab per thread. After a network switch, the page checks what already reached your computer before retrying, and pauses for your check if a thread has a newer reply.
+- **Inspect exact edits.** When the agent returns a revision, InkProof highlights additions and deletions inline. Return a revision for another pass while keeping earlier requests and diffs intact.
+
+The same relay works for reviewing [product copy](docs/relay-feedback.png), [checking copy edits](docs/relay-result.png) or discussing code and experiment logs. Reading, editing and verifying Word, LaTeX, Markdown or PDF files remains in the original workspace.
 
 ## Connect an agent
 

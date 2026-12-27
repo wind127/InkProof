@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="docs/inkproof.svg" width="100%" alt="InkProof 手机审阅台。手机逐条批注，原会话接着改。">
-</p>
+# InkProof 手机审阅台
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -12,24 +10,24 @@
   <a href="docs/remote.md">远程访问</a>
 </p>
 
+**论文里写着「提高了 6%」，原始分数却是 72 和 78。** 在手机上对着原文回复「请改成分差」，让电脑上的原 Codex 会话接着改，核对「提高了 6 分」再通过。
+
 <p align="center">
-  <a href="#记录和隐私"><img src="https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square" alt="本地优先"></a>
-  <a href="#本机试玩"><img src="https://img.shields.io/badge/python-3.10%2B-3265bc?style=flat-square" alt="Python 3.10+"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-536579?style=flat-square" alt="MIT 许可证"></a>
-  <a href="https://github.com/wind127/InkProof/actions/workflows/checks.yml"><img src="https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main" alt="检查工作流"></a>
+  <img src="docs/mobile-review.png" width="304" alt="在手机上对照原文回复，要求保留 72 分和 78 分">
+  <img src="docs/mobile-diff.png" width="304" alt="同一条讨论中对照 6% 和 6 分，检查计算过程后通过或退回">
 </p>
 
-**评审里有 20 条意见，在手机上只回第 7 条，电脑上的 Codex 能接着改吗？**
-
-写论文、改文案或审代码时，直接在手机浏览器里对着原文回复。原会话收到要求，沿用项目里的资料和规则继续修改。你在同一条讨论里核对前后差异，再决定通过还是退回。
+图中使用虚构数据。同一套流程也适用于文案校对和代码评审。
 
 ## 一键部署
 
 在**要审阅的项目**里发给正在工作的 Codex。电脑需要 Python 3.10+，手机用浏览器即可。沿用当前会话的模型，无需单独的 API Key。
 
 ```text
-按 https://github.com/wind127/InkProof 的 README.zh-CN.md「正式部署」接通当前项目和手机，缺配置再问我，带我配对并验证双向收发。
+按 https://github.com/wind127/InkProof 将手机与当前 Codex 会话配对，并验证双向收发。
 ```
+
+正式配对需要在可信 Wi-Fi 下核对证书并扫码。也可先[在电脑上试玩](#本机试玩)，无需手机。
 
 ### 正式部署
 
@@ -37,8 +35,6 @@
 2. 按 Skill 的 `session.py` 步骤绑定**用户项目目录**，建立或复用 `.inkproof-review`。默认同一可信 Wi-Fi，先检查服务状态，缺少可用地址时再问。按[配对指南](docs/pairing.md)提供本机二维码和证书指纹，由本人核对并扫码。仅在明确要求跨网时配置[远程组件](docs/remote.md)和必要授权。不要上传配对码、私钥或讨论记录。
 3. 在原会话发一条无敏感内容的确认消息。手机回复后，原会话用 `inbox` 收到并回传答复，手机能看到答复才算接通。未完成扫码或回信时注明还差哪一步。不要自行读取稿件或改文件。
 4. 给出可收藏的固定首页、项目通道位置和恢复办法。电脑与服务需保持在线。重启后在同一项目让 Codex 复用原通道，按[接入指南](docs/codex-skill.md)继续收件。通道目录含明文与设备凭据，请勿提交到 Git。
-
-[手动接入原会话](#接入原会话) · [可选本机预览](#本机试玩)
 
 ## 本机试玩
 
@@ -56,12 +52,14 @@ python -m examples.preview
 
 在第 1 条里，平均分从 72 升到 78。对照手机上的要求和修改结果，确认 `78 − 72 = 6`，再点「通过」或「退回」。切到第 2、3 条，还可以提问。试玩不会自动回信。
 
-<p align="center">
-  <img src="docs/mobile-review.png" width="304" alt="在手机上对照原文回复，要求保留 72 分和 78 分">
-  <img src="docs/mobile-diff.png" width="304" alt="同一条讨论中对照 6% 和 6 分，检查计算过程后通过或退回">
-</p>
-
 **要在自己的手机上操作，请先[接入原会话](#接入原会话)并配对。** 电脑和服务需要保持在线。原会话暂停后，已送达的反馈会留在电脑收件箱里。
+
+<p align="center">
+  <a href="#记录和隐私"><img src="https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square" alt="本地优先"></a>
+  <a href="#本机试玩"><img src="https://img.shields.io/badge/python-3.10%2B-3265bc?style=flat-square" alt="Python 3.10+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-536579?style=flat-square" alt="MIT 许可证"></a>
+  <a href="https://github.com/wind127/InkProof/actions/workflows/checks.yml"><img src="https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main" alt="检查工作流"></a>
+</p>
 
 ## 离开电脑后，怎么接着改？
 
