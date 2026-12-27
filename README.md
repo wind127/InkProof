@@ -9,6 +9,8 @@
   <a href="#use-your-phone">Pair phone</a>
 </p>
 
+<a id="what-the-review-looks-like"></a>
+
 **Your draft says “up 6%.” The scores went from 72 to 78.** Reply from your phone, ask the original Codex session to use points and check the exact change before you approve it.
 
 <p align="center">
