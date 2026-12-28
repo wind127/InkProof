@@ -1079,6 +1079,19 @@ dialog[data-type=queue] .find input { font-size: 16px; }
   .actions button { font-size: 14px; gap: 5px; }
 }
 
+/* Keep the filename below the brand when the full toolbar needs the row. */
+@media (640px < width <= 1080px) {
+  #masthead:has(#document:not(:empty)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 12px;
+    padding: calc(8px + env(safe-area-inset-top)) 16px 7px;
+  }
+  #document { padding: 0; border: 0; line-height: 1.4; }
+  .toolbar { grid-area: 1 / 2 / 3 / 3; }
+  #tools { gap: 4px; }
+  #tools .records, #tools .outline, #tools .primary { padding-inline: 8px; }
+}
 @media (max-width: 960px) {
   #language-button span { display: none; }
 }
@@ -1090,6 +1103,7 @@ dialog[data-type=queue] .find input { font-size: 16px; }
   .nav-row .mobile { justify-self: start; }
   .arrows { justify-self: end; }
   .brand b { display: none; }
+  .brand span { white-space: normal; line-height: 1.2; }
   dialog {
     width: 100%;
     max-width: 560px;

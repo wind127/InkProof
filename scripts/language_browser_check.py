@@ -24,13 +24,22 @@ def settings(page, ui, output=None):
 
 
 def check_width(page, *selectors):
-    for width in (320, 390, 641, 841, 1280):
+    for width in (320, 380, 381, 390, 480, 481, 640, 641, 840, 841, 960, 961, 1080, 1081, 1280):
         page.set_viewport_size({"width": width, "height": 750})
         for name in ("html", "#masthead", *selectors):
             assert page.locator(name).evaluate("el => el.scrollWidth <= el.clientWidth + 1"), (
                 name,
                 width,
             )
+        # The page can fit while the toolbar squeezes a short filename to zero width.
+        if width > 640:
+            assert page.locator("#document span").evaluate(
+                "el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1"
+            ), ("filename", width)
+        assert page.locator(".brand span").evaluate(
+            """el => el.getBoundingClientRect().right <=
+                document.querySelector('.toolbar').getBoundingClientRect().left"""
+        ), ("brand overlaps toolbar", width)
     page.set_viewport_size({"width": 390, "height": 844})
 
 
