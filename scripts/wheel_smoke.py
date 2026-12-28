@@ -13,7 +13,15 @@ import inkproof
 def main():
     package = Path(inkproof.__file__).resolve().parent
     assert package == Path(sysconfig.get_path("purelib")).resolve() / "inkproof", package
-    for name in ("index.html", "style.css", "app.js", "relay.css", "relay.js"):
+    for name in (
+        "index.html",
+        "style.css",
+        "server-text.js",
+        "i18n.js",
+        "app.js",
+        "relay.css",
+        "relay.js",
+    ):
         assert (package / "static" / name).read_bytes(), name
 
     cli = Path(sysconfig.get_path("scripts")) / ("inkproof.exe" if os.name == "nt" else "inkproof")

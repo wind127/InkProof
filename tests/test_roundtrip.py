@@ -52,6 +52,14 @@ def request(server, api="state", payload=None, token=None):
 
 
 def test_codex_author_roundtrip(tmp_path, monkeypatch, capsys):
+    def check_prompt(view, command, field):
+        for key in ("prompt", "promptEn"):
+            prompt = view[key]
+            prefix = f'inkproof -w "第 2 轮" --round {desk.read()[0]["round"]} '
+            assert prefix + "context" in prompt and prefix + command + " -" in prompt
+            example = json.loads(prompt[prompt.index("{") : prompt.rindex("}") + 1])
+            assert example["version"] == view["version"] and example[field][0]["id"] == "R1"
+
     monkeypatch.chdir(tmp_path)
     original = tmp_path / "论文.md"
     raw = "# 第四章\r\n模型显著提升。".encode()
@@ -66,8 +74,7 @@ def test_codex_author_roundtrip(tmp_path, monkeypatch, capsys):
     blocks = json.loads(capsys.readouterr().out)["blocks"]
     assert blocks[-1]["id"] == "L2"
     with web(desk) as server:
-        prompt = request(server)[1]["prompt"]
-        assert '-w "第 2 轮" --round ' in prompt and "reviews -" in prompt
+        check_prompt(request(server)[1], "reviews", "reviews")
         args += ["--round", desk.read()[0]["round"]]
         review = {
             "id": "A",
@@ -88,7 +95,8 @@ def test_codex_author_roundtrip(tmp_path, monkeypatch, capsys):
         assert request(server)[1]["items"][0]["location"].startswith("第四章")
         decision = dict(action="decide", version=2, decision="custom", id="A", note="保留原始数值")
         status, current = request(server, "action", decision)
-        assert status == 200 and "propose -" in current["prompt"]
+        assert status == 200
+        check_prompt(current, "propose", "changes")
         assert request(server, "action", decision)[0] == 409
         capsys.readouterr()
         assert main([*args, "context"]) == 0
@@ -135,6 +143,7 @@ def test_access_demo_and_stale_tab(tmp_path):
         assert request(server, "action", {"action": "simulate"}, token="old")[0] == 401
         assert request(server, "/inkproof.sqlite3")[0] == 404
         assert request(server, "/app.js")[0] == 200
+        assert request(server, "/i18n.js")[0] == request(server, "/server-text.js")[0] == 200
         assert request(server, "/style.css")[0] == 200
         assert b"app.js" in request(server, "/")[1]
         bad = {"version": 1, "action": "decide", "id": "R1", "decision": "custom", "note": " "}

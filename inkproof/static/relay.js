@@ -15,38 +15,65 @@ function forgetActiveRelay(draftKey) {
 // Desktop operations are explicit and never enter the draft or retry queues.
 function mountDesktopControls(root, el, round, {requestJSON, icon, onAuthError}) {
   el('refresh').insertAdjacentHTML('afterend', `
-    <button id="relay-desktop" class="bare" aria-haspopup="dialog" title="模型与推理强度">模型</button>`);
+    <button id="relay-desktop" class="bare" aria-haspopup="dialog"></button>`);
   root.insertAdjacentHTML('beforeend', `
     <dialog id="relay-settings" aria-labelledby="relay-settings-title">
       <div class="sheet-head">
-        <h2 id="relay-settings-title">Codex 模型与推理强度</h2>
-        <button id="relay-settings-close" class="bare" aria-label="关闭设置">${icon('close')}</button>
+        <h2 id="relay-settings-title"></h2>
+        <button id="relay-settings-close" class="bare">${icon('close')}</button>
       </div>
       <div class="sheet-body">
-        <p class="subject">请让电脑保持显示绑定的原会话。读取和切换时会短暂打开桌面菜单，权限提示需在电脑上处理。</p>
+        <p class="subject" id="relay-settings-help"></p>
         <div class="r-row r-settings-read">
           <p id="relay-settings-status" role="status" aria-atomic="true"></p>
-          <button id="relay-inspect" class="outline">${icon('refresh')}读取设置</button>
+          <button id="relay-inspect" class="outline"></button>
         </div>
         <div id="relay-options" hidden>
-          <label for="relay-model">模型</label>
+          <label for="relay-model"></label>
           <div class="r-row">
             <div class="pick"><select id="relay-model"></select>${icon('down')}</div>
-            <button id="relay-apply-model" class="primary" disabled>切换模型</button>
+            <button id="relay-apply-model" class="primary" disabled></button>
           </div>
-          <label for="relay-level">推理强度</label>
+          <label for="relay-level"></label>
           <div class="r-row">
             <div class="pick"><select id="relay-level"></select>${icon('down')}</div>
-            <button id="relay-apply-effort" class="primary" disabled>调整强度</button>
+            <button id="relay-apply-effort" class="primary" disabled></button>
           </div>
-          <p class="subject">只更改原会话的桌面设置。模型和强度会影响额度消耗，正在进行的推理可能沿用原设置。</p>
+          <p class="subject" id="relay-settings-note"></p>
         </div>
       </div>
     </dialog>`);
   const dialog = el('settings'), status = el('settings-status'), inspect = el('inspect');
   const model = el('model'), level = el('level'), options = el('options');
   const setModel = el('apply-model'), setEffort = el('apply-effort');
-  let current, pending;
+  let current, pending, statusText = () => '';
+
+  function localize() {
+    el('desktop').title = tr('模型与推理强度', 'Model and reasoning effort');
+    el('desktop').textContent = tr('模型', 'Model');
+    el('settings-title').textContent = tr('Codex 模型与推理强度', 'Codex model and reasoning effort');
+    el('settings-close').setAttribute('aria-label', tr('关闭设置', 'Close settings'));
+    el('settings-help').textContent = tr(
+      '请让电脑保持显示绑定的原会话。读取和切换时会短暂打开桌面菜单，权限提示需在电脑上处理。',
+      'Keep the linked conversation open in Codex on your computer. Reading or changing settings briefly opens a menu. Handle permission prompts on your computer.');
+    inspect.innerHTML = icon('refresh') + tr('读取设置', 'Read settings');
+    model.labels[0].textContent = tr('模型', 'Model');
+    level.labels[0].textContent = tr('推理强度', 'Reasoning effort');
+    setModel.textContent = tr('切换模型', 'Switch model');
+    setEffort.textContent = tr('调整强度', 'Set effort');
+    el('settings-note').textContent = tr(
+      '只更改原会话的桌面设置。模型和强度会影响额度消耗，正在进行的推理可能沿用原设置。',
+      'Changes apply only to the linked conversation and affect usage. Work in progress may continue with the previous settings.');
+    status.textContent = statusText();
+    if (current) {
+      for (const option of level.options) option.text = levelLabel(Number(option.value));
+    }
+  }
+
+  function levelLabel(value) {
+    const suffix = value === current.level ? ' · ' + current.effort : '';
+    return tr(`第 ${value} 档`, `Level ${value}`) + suffix;
+  }
 
   function sync() {
     inspect.disabled = !!pending;
@@ -60,7 +87,9 @@ function mountDesktopControls(root, el, round, {requestJSON, icon, onAuthError})
     if (pending || !dialog.open) return;
     pending = new AbortController();
     status.classList.remove('error');
-    status.textContent = action === 'inspect' ? '正在读取电脑设置…' : '正在切换并核对，请稍候…';
+    statusText = () => action === 'inspect' ? tr('正在读取电脑设置…', 'Reading desktop settings…')
+      : tr('正在切换并核对，请稍候…', 'Applying and checking settings…');
+    status.textContent = statusText();
     sync();
     try {
       const payload = {round, action, ...change};
@@ -69,20 +98,19 @@ function mountDesktopControls(root, el, round, {requestJSON, icon, onAuthError})
       if (!dialog.isConnected) return;
       model.replaceChildren(...result.models.map(name => new Option(name, name)));
       model.value = result.model;
-      level.replaceChildren(...Array.from({length: result.levels}, (_, i) => {
-        const suffix = i + 1 === result.level ? ' · ' + result.effort : '';
-        return new Option(`第 ${i + 1} 档${suffix}`, i + 1);
-      }));
-      level.value = result.level;
       current = result;
-      status.textContent = `桌面已选\n${result.model} · ${result.effort}`;
+      level.replaceChildren(...Array.from({length: result.levels}, (_, i) => new Option(levelLabel(i + 1), i + 1)));
+      level.value = result.level;
+      statusText = () => tr('桌面已选', 'Desktop settings') + `\n${result.model} · ${result.effort}`;
     } catch (error) {
       if (!dialog.isConnected) return;
       current = null;
       status.classList.add('error');
-      status.textContent = error.status ? error.message : '未收到电脑确认。请重新读取设置，核对后再切换。';
+      statusText = () => error.status ? i18n.serverText(error.serverMessage || error.message)
+        : tr('未收到电脑确认。请重新读取设置，核对后再切换。', 'No confirmation from the desktop. Read the settings again before making changes.');
       if ([401, 403].includes(error.status)) onAuthError(error);
     } finally {
+      status.textContent = statusText();
       pending = null;
       sync();
     }
@@ -102,10 +130,13 @@ function mountDesktopControls(root, el, round, {requestJSON, icon, onAuthError})
   level.onchange = () => { model.value = current.model; sync(); };
   setModel.onclick = () => submit('model', {model: model.value});
   setEffort.onclick = () => submit('effort', {level: Number(level.value)});
-  return () => {
-    pending?.abort();
-    dialog.close();
-    el('desktop').remove();
+  return {
+    localize,
+    destroy() {
+      pending?.abort();
+      dialog.close();
+      el('desktop').remove();
+    },
   };
 }
 
@@ -113,21 +144,9 @@ function mountDesktopControls(root, el, round, {requestJSON, icon, onAuthError})
 function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}) {
   const root = document.getElementById('relay');
   const el = id => document.getElementById('relay-' + id);
-  const labels = {
-    review: '评审意见', answer: '答复', plan: '修改计划', result: '处理结果',
-    comment: '留言', question: '提问', request: '修改要求', agree: '同意', reject: '不同意',
-    accept: '验收通过', return: '退回',
-  };
+  let labels, hints, badges, clock, locale;
   const intents = ['comment', 'question', 'request', 'agree', 'reject', 'accept', 'return'];
   const optional = ['agree', 'reject', 'accept'];
-  const clock = new Intl.DateTimeFormat('zh-CN', {
-    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
-  });
-  const hints = {
-    comment: '写下你的意见…', question: '希望工作区进一步说明什么？', request: '说明修改范围或限制…',
-    agree: '同意这条建议，可补充说明…', reject: '不同意这条建议，可补充理由…',
-    accept: '确认本条结果，可补充说明…', return: '哪里还需要调整？',
-  };
   const tail = item => item?.messages.at(-1);
   const latest = item => tail(item)?.seq ?? 0;
   const hasResult = item => item.messages.some(m => m.kind === 'result');
@@ -185,79 +204,134 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
   document.getElementById('masthead').classList.add('on-paper');
   document.getElementById('document').innerHTML = `${icon('file')}<span>${esc(data.name)}</span>`;
   document.getElementById('tools').innerHTML = `
-    <button id="relay-refresh" class="bare" aria-label="刷新消息" title="刷新消息">${icon('refresh')}</button>
-    <button id="relay-list" class="secondary" aria-haspopup="dialog">${icon('list')}意见清单</button>`;
+    <button id="relay-refresh" class="bare">${icon('refresh')}</button>
+    <button id="relay-list" class="secondary" aria-haspopup="dialog"></button>`;
   root.innerHTML = `
-    <aside id="relay-queue" aria-label="意见清单">
-      <div class="r-row"><h2>意见清单 <small id="relay-total"></small></h2>
-        <button id="relay-close" class="bare" aria-label="关闭清单" autofocus>${icon('close')}</button>
+    <aside id="relay-queue" aria-labelledby="relay-heading">
+      <div class="r-row"><h2><span id="relay-heading"></span> <small id="relay-total"></small></h2>
+        <button id="relay-close" class="bare" autofocus>${icon('close')}</button>
       </div>
-      <label class="r-search">${icon('search')}<input type="search" id="relay-search" aria-label="搜索意见" placeholder="搜索标题、位置或消息"></label>
+      <label class="r-search">${icon('search')}<input type="search" id="relay-search"></label>
       <div id="relay-rows"></div>
     </aside>
-    <main aria-label="工作区通信">
+    <main>
       <div id="relay-network" hidden>
         <span id="relay-connection" role="status"></span>
-        <button id="relay-cancel" class="outline" hidden>停止重试</button>
+        <button id="relay-cancel" class="outline" hidden></button>
       </div>
       <div id="relay-empty">
-        ${icon('message')}<h2>等待工作区发来意见</h2>
-        <p>新消息会自动显示在这里。</p>
+        ${icon('message')}<h2></h2>
+        <p></p>
       </div>
-      <nav id="relay-nav" aria-label="逐条浏览">
+      <nav id="relay-nav">
         <strong id="relay-id"></strong><span id="relay-place"></span>
-        <button id="relay-badge" title="跳到最新消息"></button>
-        <button class="bare" id="relay-prev" aria-label="上一条">${icon('left')}</button>
+        <button id="relay-badge"></button>
+        <button class="bare" id="relay-prev">${icon('left')}</button>
         <span id="relay-position"></span>
-        <button class="bare" id="relay-next" aria-label="下一条">${icon('right')}</button>
+        <button class="bare" id="relay-next">${icon('right')}</button>
       </nav>
-      <div id="relay-thread" tabindex="0" aria-label="来往消息">
+      <div id="relay-thread" tabindex="0">
         <h1 id="relay-title"></h1>
-        <details id="relay-context"><summary>${icon('book')}查看上下文 ${icon('down')}</summary><blockquote></blockquote></details>
+        <details id="relay-context"><summary>${icon('book')}<span></span>${icon('down')}</summary><blockquote></blockquote></details>
         <div id="relay-log" role="log" aria-relevant="additions"></div>
       </div>
       <footer id="relay-editor">
         <div id="relay-warning">
-          <span id="relay-conflict"></span><button class="outline" id="relay-confirm">已核对，保留草稿</button>
+          <span id="relay-conflict"></span><button class="outline" id="relay-confirm"></button>
         </div>
-        <div id="relay-intents" role="group" aria-label="回复方式">
-          ${intents.map(kind => `<button data-kind="${kind}" title="${labels[kind]}">${kind === 'accept' ? '通过' : kind === 'request' ? '要求' : labels[kind]}</button>`).join('')}
+        <div id="relay-intents" role="group">
+          ${intents.map(kind => `<button data-kind="${kind}"></button>`).join('')}
         </div>
         <div class="r-compose">
-          <textarea id="relay-text" rows="2" autocomplete="off" aria-label="回复内容"></textarea>
-          <button id="relay-send" class="primary">发送</button>
+          <textarea id="relay-text" rows="2" autocomplete="off"></textarea>
+          <button id="relay-send" class="primary"></button>
         </div>
-        <div class="r-row r-receipt"><span id="relay-hint">工作区已收 ≠ 已执行</span>
+        <div class="r-row r-receipt"><span id="relay-hint"></span>
           <span id="relay-status" role="status"></span>
         </div>
       </footer>
     </main>
-    <dialog id="relay-drawer" aria-label="意见清单"></dialog>`;
-  const destroyDesktop = initial.desktopControls === true
+    <dialog id="relay-drawer" aria-labelledby="relay-heading"></dialog>`;
+  const desktop = initial.desktopControls === true
     ? mountDesktopControls(root, el, initial.round, {requestJSON, icon, onAuthError}) : null;
+  localize();
   root.hidden = false;
 
-  function receipt(message) {
-    return message.seq <= data.ack ? '工作区已收' : '已发送';
+  function localize() {
+    locale = i18n.locale;
+    clock = new Intl.DateTimeFormat(locale, {
+      month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+    labels = {
+      review: tr('评审意见', 'Review'), answer: tr('答复', 'Answer'), plan: tr('修改计划', 'Plan'),
+      result: tr('处理结果', 'Result'), comment: tr('留言', 'Comment'), question: tr('提问', 'Question'),
+      request: tr('修改要求', 'Change request'), agree: tr('同意', 'Agree'), reject: tr('不同意', 'Disagree'),
+      accept: tr('验收通过', 'Approved'), return: tr('退回', 'Returned'),
+    };
+    badges = {
+      review: tr('待回复', 'To reply'), answer: tr('有答复', 'Answered'), plan: tr('有修改计划', 'Plan ready'),
+      result: tr('待验收', 'To review'), accept: tr('已通过', 'Approved'), return: tr('已退回', 'Returned'),
+      received: tr('工作区已收', 'Received'), sent: tr('已发送', 'Sent'),
+    };
+    hints = {
+      comment: tr('写下你的意见…', 'Write a comment…'),
+      question: tr('希望工作区进一步说明什么？', 'What would you like clarified?'),
+      request: tr('说明修改范围或限制…', 'Describe what to change or keep…'),
+      agree: tr('同意这条建议，可补充说明…', 'Agree with this suggestion. Add a note if needed…'),
+      reject: tr('不同意这条建议，可补充理由…', 'Disagree with this suggestion. Add a reason if needed…'),
+      accept: tr('确认本条结果，可补充说明…', 'Approve this result. Add a note if needed…'),
+      return: tr('哪里还需要调整？', 'What still needs to change?'),
+    };
+    desktop?.localize();
+    el('refresh').title = tr('刷新消息', 'Refresh messages');
+    el('refresh').setAttribute('aria-label', el('refresh').title);
+    el('heading').textContent = tr('意见清单', 'Reviews');
+    el('list').innerHTML = icon('list') + el('heading').textContent;
+    el('close').setAttribute('aria-label', tr('关闭清单', 'Close review list'));
+    el('search').setAttribute('aria-label', tr('搜索意见', 'Search reviews'));
+    el('search').placeholder = tr('搜索标题、位置或消息', 'Search titles, locations or messages');
+    root.querySelector('main').setAttribute('aria-label', tr('工作区通信', 'Workspace messages'));
+    el('cancel').textContent = tr('停止重试', 'Stop retrying');
+    el('empty').querySelector('h2').textContent = tr('等待工作区发来意见', 'Waiting for a review');
+    el('empty').querySelector('p').textContent = tr('新消息会自动显示在这里。', 'New messages will appear here automatically.');
+    el('nav').setAttribute('aria-label', tr('逐条浏览', 'Browse reviews'));
+    el('badge').title = tr('跳到最新消息', 'Jump to the latest message');
+    el('prev').setAttribute('aria-label', tr('上一条', 'Previous review'));
+    el('next').setAttribute('aria-label', tr('下一条', 'Next review'));
+    el('thread').setAttribute('aria-label', tr('来往消息', 'Conversation'));
+    el('context').querySelector('summary span').textContent = tr('查看上下文', 'View context');
+    el('confirm').textContent = tr('已核对，保留草稿', 'Keep my draft');
+    el('text').setAttribute('aria-label', tr('回复内容', 'Reply'));
+    el('hint').textContent = tr('工作区已收 ≠ 已执行', 'Received ≠ completed');
+    el('intents').setAttribute('aria-label', tr('回复方式', 'Reply type'));
+    const actions = {
+      question: tr('提问', 'Ask'), request: tr('要求', 'Request'),
+      accept: tr('通过', 'Approve'), return: tr('退回', 'Return'),
+    };
+    for (const button of el('intents').children) {
+      const kind = button.dataset.kind;
+      button.textContent = actions[kind] || labels[kind];
+      button.title = kind === 'accept' ? tr('验收通过', 'Approve result')
+        : kind === 'return' ? tr('退回', 'Return for changes') : labels[kind];
+    }
   }
 
   function badge(item) {
     const last = tail(item);
-    if (!last) return '待回复';
+    if (!last) return 'review';
     for (let i = item.messages.length - 1; i >= 0; i--) {
       const kind = item.messages[i].kind;
-      if (kind === 'result') return '待验收';
+      if (kind === 'result') return 'result';
       if (['accept', 'return'].includes(kind)) break;
     }
-    if (last.kind === 'accept') return '已通过';
-    if (last.kind === 'return') return '已退回';
-    return last.from === 'author' ? receipt(last) : last.kind === 'review' ? '待回复' : '有' + labels[last.kind];
+    if (last.from !== 'author' || ['accept', 'return'].includes(last.kind)) return last.kind;
+    return last.seq <= data.ack ? 'received' : 'sent';
   }
 
   function tag(item) {
-    const name = badge(item);
-    const tone = name === '待验收' ? ' r-gold' : name === '已通过' ? ' r-done' : name === '已退回' ? ' r-warn' : '';
-    return `<span class="r-tag${tone}">${esc(name)}</span>`;
+    const key = badge(item);
+    const tone = key === 'result' ? ' r-gold' : key === 'accept' ? ' r-done' : key === 'return' ? ' r-warn' : '';
+    return `<span class="r-tag${tone}">${esc(badges[key])}</span>`;
   }
 
   function renderList() {
@@ -269,10 +343,14 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
         .some(text => text?.toLowerCase().includes(query)));
     el('rows').innerHTML = items.map(item => `
       <button data-relay-id="${esc(item.id)}" aria-current="${selected === item.id}">
-        <span class="r-row"><b>${esc(item.id)}</b>${unread.has(item.id) ? '<small>新消息</small>' : ''}${drafts.has(item.id) ? `<small>${queued(drafts.get(item.id)) ? '待发送' : '草稿'}</small>` : ''}${tag(item)}</span>
+        <span class="r-row"><b>${esc(item.id)}</b>
+          ${unread.has(item.id) ? `<small>${tr('新消息', 'New')}</small>` : ''}
+          ${drafts.has(item.id) ? `<small>${queued(drafts.get(item.id)) ? tr('待发送', 'Queued') : tr('草稿', 'Draft')}</small>` : ''}
+          ${tag(item)}
+        </span>
         <span class="r-subject">${esc(item.title)}</span>
         <span class="r-location">${esc(item.location)}</span>
-      </button>`).join('') || `<p class="no-match">${query ? '没有匹配的意见' : '还没有意见'}</p>`;
+      </button>`).join('') || `<p class="no-match">${query ? tr('没有匹配的意见', 'No matching reviews') : tr('还没有意见', 'No reviews yet')}</p>`;
   }
 
   // Find matching runs in the changed middle. Bound memory on long excerpts.
@@ -329,28 +407,46 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
     const diff = both && compareText(before, after);
     const [a, b] = diff || [esc(before), esc(after)];
     return `<div class="r-changes">
-      ${both && !diff ? '<div class="r-long">片段较长，显示完整前后文。</div>' : ''}
-      ${before != null ? `<div class="r-before"><b>修改前</b><p>${a || '（空）'}</p></div>` : ''}
-      ${after != null ? `<div class="r-after"><b>修改后</b><p>${b || '（空）'}</p></div>` : ''}
+      ${both && !diff ? '<div class="r-long"></div>' : ''}
+      ${before != null ? `<div class="r-before"><b></b><p>${a}</p></div>` : ''}
+      ${after != null ? `<div class="r-after"><b></b><p>${b}</p></div>` : ''}
     </div>`;
   }
 
   function messageHTML(m) {
     const mine = m.from === 'author';
-    const date = new Date(m.created);
-    const stamp = Number.isNaN(date.getTime()) ? '' : clock.format(date);
     return `<section class="r-message${mine ? ' r-author' : ''}" data-seq="${esc(m.seq)}">
       <div class="r-row">
-        ${icon(mine ? 'note' : 'message')}<strong>${mine ? '我' : '工作区'}</strong>
-        <b>${esc(labels[m.kind])}</b>
-        ${m.replyTo ? `<button class="r-ref" data-reply="${esc(m.replyTo)}" aria-label="查看引用消息 ${esc(m.replyTo)}">${icon('undo')}#${esc(m.replyTo)}</button>` : ''}
-        <time>${esc(stamp)}</time>
+        ${icon(mine ? 'note' : 'message')}<strong></strong>
+        <b></b>
+        ${m.replyTo ? `<button class="r-ref" data-reply="${esc(m.replyTo)}">${icon('undo')}#${esc(m.replyTo)}</button>` : ''}
+        <time></time>
       </div>
       ${m.text ? `<p>${esc(m.text)}</p>` : ''}
       ${comparison(m)}
-      ${m.verification ? `<div class="r-verify"><b>核验说明</b><p>${esc(m.verification)}</p></div>` : ''}
+      ${m.verification ? `<div class="r-verify"><b></b><p>${esc(m.verification)}</p></div>` : ''}
       ${mine ? `<div class="r-delivery"></div>` : ''}
     </section>`;
+  }
+
+  // The log is a live region. Keep existing messages, selections and diffs in place.
+  function localizeMessage(node, message) {
+    const date = new Date(message.created);
+    node.querySelector('time').textContent = Number.isNaN(date.getTime()) ? '' : clock.format(date);
+    node.querySelector('strong').textContent = message.from === 'author' ? tr('我', 'Me') : tr('工作区', 'Workspace');
+    node.querySelector('.r-row > b').textContent = labels[message.kind];
+    if (message.replyTo) {
+      node.querySelector('.r-ref').setAttribute('aria-label', tr('查看引用消息 ', 'View quoted message ') + message.replyTo);
+    }
+    const long = node.querySelector('.r-long');
+    if (long) long.textContent = tr('片段较长，显示完整前后文。', 'Long excerpt. Both versions are shown in full.');
+    for (const side of ['before', 'after']) {
+      if (message[side] == null) continue;
+      const panel = node.querySelector('.r-' + side);
+      panel.querySelector('b').textContent = side === 'before' ? tr('修改前', 'Before') : tr('修改后', 'After');
+      if (!message[side]) panel.querySelector('p').textContent = tr('（空）', '(empty)');
+    }
+    if (message.verification) node.querySelector('.r-verify b').textContent = tr('核验说明', 'Verification');
   }
 
   function jump(message) {
@@ -358,7 +454,7 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
     message.scrollIntoView({block: message.offsetHeight > el('thread').clientHeight - 25 ? 'start' : 'end'});
   }
 
-  function render(reset = false) {
+  function render(reset = false, relabel = false) {
     let item = current();
     if (!item) {
       item = data.items[0];
@@ -369,7 +465,7 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
     renderList();
     el('empty').hidden = !!item;
     for (const name of ['nav', 'thread', 'editor']) el(name).hidden = !item;
-    if (!item) return;
+    if (!item) return updateNetwork();
 
     const index = data.items.indexOf(item);
     el('prev').disabled = index === 0;
@@ -392,9 +488,12 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
     const thread = el('thread');
     const readingEnd = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 50;
     log.insertAdjacentHTML('beforeend', item.messages.slice(previous).map(messageHTML).join(''));
+    for (let i = relabel ? 0 : previous; i < item.messages.length; i++) {
+      localizeMessage(log.children[i], item.messages[i]);
+    }
     for (const node of log.querySelectorAll('.r-delivery')) {
       const received = Number(node.parentNode.dataset.seq) <= data.ack;
-      node.innerHTML = received ? icon('check') + '工作区已收' : icon('tick') + '已发送';
+      node.innerHTML = received ? icon('check') + badges.received : icon('tick') + badges.sent;
     }
     updateEditor();
     if (item.messages.length > 1 && (reset || previous < item.messages.length && (readingEnd || sending?.id === selected))) {
@@ -406,9 +505,10 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
   function updateNetwork() {
     const pending = queue().length;
     const here = queued(draft());
-    const message = here ? '重连后核对补发，编辑会停止重试。'
-      : pending ? `${pending} 条回复等待重连，恢复后会自动核对并补发。`
-      : failures ? '暂时无法同步，恢复连接后会自动更新。' : '';
+    const message = here ? tr('重连后核对补发，编辑会停止重试。', 'We’ll check and retry when online. Editing stops retries.')
+      : pending ? tr(`${pending} 条回复等待重连，恢复后会自动核对并补发。`,
+        `${pending} ${pending === 1 ? 'reply' : 'replies'} queued. We’ll check and retry when online.`)
+      : failures ? tr('暂时无法同步，恢复连接后会自动更新。', 'Sync paused. Updates will resume when online.') : '';
     el('network').hidden = !message;
     el('cancel').hidden = !here;
     if (el('connection').textContent !== message) el('connection').textContent = message;
@@ -432,17 +532,20 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
     el('text').placeholder = hints[kind];
     el('send').disabled = !!sending || stale || !note || queued(note) || count > 8000 ||
       (!canVerify && ['accept', 'return'].includes(kind)) || (!optional.includes(kind) && !note.text.trim());
-    el('send').textContent = active ? '发送中' : queued(note) ? '待发送'
-      : kind === 'accept' ? '确认通过' : kind === 'return' ? '发送退回' : '发送';
+    el('send').textContent = active ? tr('发送中', 'Sending') : queued(note) ? tr('待发送', 'Queued')
+      : kind === 'accept' ? tr('确认通过', 'Approve') : kind === 'return' ? tr('发送退回', 'Send back') : tr('发送', 'Send');
     el('warning').hidden = !stale;
-    el('conflict').textContent = waiting ? '有新消息，正在同步。请核对后再发送。' : '有新消息，请核对后再发送。';
+    el('conflict').textContent = waiting
+      ? tr('有新消息，正在同步。请核对后再发送。', 'Syncing new messages. Check them before sending.')
+      : tr('有新消息，请核对后再发送。', 'Check new messages before sending.');
     el('confirm').hidden = waiting;
     const status = el('status');
     status.classList.toggle('r-error', count > 8000);
     status.classList.toggle('r-queued', queued(note));
-    status.textContent = count > 8000 ? '超过 8000 字' : active ? '正在发送…'
-      : queued(note) ? (stored ? '等待重连' : '等待重连，请勿刷新') : note
-      ? (stored ? '已暂存' : '未暂存，请勿刷新') + (count ? ` · ${count} / 8000` : '') : '草稿仅留在本标签页';
+    status.textContent = count > 8000 ? tr('超过 8000 字', 'Over 8,000 characters') : active ? tr('正在发送…', 'Sending…')
+      : queued(note) ? (stored ? tr('等待重连', 'Reconnecting…') : tr('等待重连，请勿刷新', 'Reconnecting. Keep this tab open.'))
+      : note ? (stored ? tr('已暂存', 'Draft saved') : tr('未暂存，请勿刷新', 'Unsaved. Do not reload.')) + (count ? ` · ${count} / 8000` : '')
+      : tr('草稿仅留在本标签页', 'Drafts stay in this tab');
   }
 
   function select(id) {
@@ -473,7 +576,7 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
       const note = drafts.get(item.id);
       if (!note?.pending && !note?.sent) continue;
       if (item.messages.some(m => m.from === 'author' && m.replyTo === note.after &&
-          m.kind === note.kind && m.text === note.text)) {
+          m.kind === note.kind && m.text === note.text && (m.reviewLanguage || '') === (note.reviewLanguage || ''))) {
         drafts.delete(item.id);
         if (item.id === selected) el('text').value = '';
         changed = true;
@@ -554,6 +657,8 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
     if (destroyed || sending || el('send').disabled) return;
     const note = draft();
     if (!note || note.pending || note.after !== latest(current())) return;
+    // Freeze even the default preference at send time, alongside this clientId.
+    note.reviewLanguage ??= i18n.reviewLanguage;
     note.pending = true;
     persist();
     return deliver(selected, note);
@@ -565,6 +670,7 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
     clearTimeout(timer);
     const {kind, text, clientId, after} = note;
     const payload = {action: 'reply', round: data.round, id, kind, text, clientId, after};
+    if (note.reviewLanguage) payload.reviewLanguage = note.reviewLanguage;
     const controller = new AbortController();
     sending = {controller, id, note};
     updateEditor();
@@ -627,7 +733,7 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
       case 'relay-cancel':
         if (queued(draft())) {
           record(draft().kind);
-          flash('已停止重试，草稿保留。已送达的消息无法撤回。');
+          flash(tr('已停止重试，草稿保留。已送达的消息无法撤回。', 'Retries stopped. Your draft is saved. Delivered messages cannot be recalled.'));
         }
         return;
       case 'relay-badge': return jump(el('log').lastElementChild);
@@ -646,7 +752,7 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
   el('refresh').onclick = async () => {
     if (sending) return;
     await refresh();
-    if (!destroyed && !sending && el('network').hidden) flash('已同步最新消息');
+    if (!destroyed && !sending && el('network').hidden) flash(tr('已同步最新消息', 'Messages up to date'));
   };
   el('list').onclick = openList;
   el('drawer').onclose = restoreList;
@@ -656,6 +762,11 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
   retryNext();
   schedule();
   return {
+    languageChanged() {
+      if (destroyed || locale === i18n.locale) return;
+      localize();
+      render(false, true);
+    },
     resume() {
       if (document.hidden) clearTimeout(timer);
       else if (sending) resumeRequested = true;
@@ -666,7 +777,7 @@ function mountRelay(initial, {requestJSON, esc, icon, flash, onAuthError, small}
       clearTimeout(timer);
       polling?.abort();
       sending?.controller.abort();
-      destroyDesktop?.();
+      desktop?.destroy();
       small.removeEventListener('change', restoreList);
       el('drawer').close();
       root.onclick = null;

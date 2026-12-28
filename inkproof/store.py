@@ -135,14 +135,21 @@ class Workspace:
         name = self.root.name
         if re.fullmatch(r"[\w. ][\w. -]*", name):
             start = "在本轮工作区的上级目录执行。"
+            start_en = "Run from the parent directory of this workspace."
             folder = f'"{name}"'
         else:
             start = "请在本轮工作区（含 inkproof.sqlite3 的目录）内执行。"
+            start_en = "Run inside this workspace (the directory containing inkproof.sqlite3)."
             folder = "."
         prefix = f"inkproof -w {folder} --round {state['round']} "
         view["prompt"] = (
             view["prompt"]
             .replace("在当前论文的 InkProof 工作区执行。", start)
+            .replace("inkproof ", prefix)
+        )
+        view["promptEn"] = (
+            view["promptEn"]
+            .replace("Run in the current InkProof workspace.", start_en)
             .replace("inkproof ", prefix)
         )
         return view

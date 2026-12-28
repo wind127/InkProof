@@ -162,6 +162,9 @@ def reconnect(page, inbox, screenshots):
 
     # An explicit send survives losing connectivity before the server receives it.
     queued = "请保留中间的说明。"
+    page.locator("#language-button").click()
+    page.locator("#review-language").select_option("en")
+    page.locator("#language-save").click()
     offline(True)
     editor.fill(queued)
     send.click()
@@ -170,11 +173,16 @@ def reconnect(page, inbox, screenshots):
     expect(editor).to_have_value(queued)
     assert not inbox()
     capture(page, screenshots, "offline")
+    # Changing preferences after sending must not change the packet on retry.
+    page.locator("#language-button").click()
+    page.locator("#review-language").select_option("")
+    page.locator("#language-save").click()
     offline(False)
     expect(editor).to_have_value("", timeout=15_000)
     expect(thread).to_contain_text(queued)
     (first,) = inbox()
     assert (first["id"], first["text"]) == ("R1", queued)
+    assert first["reviewLanguage"] == "en"
     assert len(posts) == 2 and posts[0] == posts[1], "Retry must reuse the original clientId and body"
 
     # Deliver the POST to the real server, then lose only its response.
@@ -192,6 +200,7 @@ def reconnect(page, inbox, screenshots):
     expect(editor).to_have_value(lost)
     previous, second = inbox()
     assert previous == first and second["text"] == lost and second["replyTo"] == first["seq"]
+    assert "reviewLanguage" not in second
     offline(False)
     expect(editor).to_have_value("", timeout=15_000)
     expect(thread.get_by_text(lost, exact=True)).to_have_count(1)
@@ -236,7 +245,7 @@ def main():
         browser = pw.chromium.launch(channel=args.channel, headless=True)
         with ReviewServer(desk, port=0) as server:
             page = browser.new_page(
-                viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+                locale="zh-CN", viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
             )
             page.set_default_timeout(7000)
             errors = []

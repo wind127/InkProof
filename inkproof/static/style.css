@@ -290,7 +290,14 @@ svg { flex: none; display: block; }
   font-weight: 620;
   line-height: 1.5;
 }
-#tools { margin-left: auto; gap: 10px; flex: none; white-space: nowrap; }
+.toolbar { margin-left: auto; display: flex; align-items: center; gap: 5px; flex: none; }
+#tools { gap: 10px; white-space: nowrap; }
+#language-button { width: auto; min-width: 40px; padding-inline: 10px; }
+#language-dialog { max-width: 440px; }
+#language-dialog label { display: block; font-weight: 600; margin-bottom: 6px; }
+#language-dialog .pick + label { margin-top: 18px; }
+#language-dialog select { min-height: 46px; font-size: 16px; }
+#language-hint { margin-top: 9px; line-height: 1.55; }
 #tools .records { width: auto; padding: 0 11px; color: var(--ink-secondary); }
 #tools .direct {
   color: var(--accent);
@@ -1072,6 +1079,9 @@ dialog[data-type=queue] .find input { font-size: 16px; }
   .actions button { font-size: 14px; gap: 5px; }
 }
 
+@media (max-width: 960px) {
+  #language-button span { display: none; }
+}
 @media (max-width: 840px) {
   #workspace { grid-template-columns: minmax(0, 1fr); }
   .desktop, #queue { display: none; }
@@ -1115,7 +1125,9 @@ dialog[data-type=queue] .find input { font-size: 16px; }
   }
   .on-paper #document:not(:empty) { display: flex; border: 0; padding: 0; line-height: 1.4; }
   .on-paper #document strong { font-size: 10.5px; padding: 0 5px; }
-  .on-paper #tools { grid-row: 1 / 3; grid-column: 2; }
+  .on-paper .toolbar { grid-row: 1 / 3; grid-column: 2; }
+  .toolbar { gap: 0; }
+  #language-button { padding: 0; color: var(--accent); min-height: 44px; }
   #tools { gap: 2px; }
   #tools button {
     height: 44px;
@@ -1225,6 +1237,10 @@ dialog[data-type=queue] .find input { font-size: 16px; }
   .start-panel .summary-actions button { padding-inline: 10px; }
 }
 
+@media (max-width: 480px) {
+  #tools .records span { display: none; }
+  #tools .records { padding-inline: 0; width: 40px; }
+}
 @media (max-width: 380px) {
   :root { --pad: 13px; }
   #masthead { gap: 6px; padding-inline: 11px 7px; }
@@ -1237,8 +1253,12 @@ dialog[data-type=queue] .find input { font-size: 16px; }
   .shortcut { padding-inline: 3px; }
   .progress .bare { width: 28px; }
   .on-paper #document strong { display: none; }
-  .on-paper #tools .records .icon { display: none; }
-  #tools .records { min-width: 42px; }
+  #tools .records { min-width: 38px; }
+  #tools .direct { width: 40px; padding: 0; }
+  #tools .direct .icon { display: block; }
+  #tools .direct span { display: none; }
+  #masthead:has(#tools:not(:empty)) .brand span { font-size: 14px; }
+  #masthead:has(#tools:not(:empty)) .brand svg { display: none; }
   .switch button { font-size: 12px; padding: 4px 7px; }
   .notice { gap: 4px; font-size: 13px; }
   h1 { font-size: 20px; }

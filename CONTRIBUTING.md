@@ -28,6 +28,7 @@ python -m playwright install chromium
 python scripts/relay_browser_check.py
 python scripts/desktop_browser_check.py
 python scripts/browser_check.py
+python scripts/language_browser_check.py
 ```
 
 已安装 Edge 时，可跳过浏览器安装，在各检查命令末尾加 `--channel msedge`。这些测试只需合成数据和本机连接。桌面控制检查模拟模型菜单，不操作真实聊天。真机跨网络验收请使用专用示例通道。

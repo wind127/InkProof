@@ -255,7 +255,7 @@ def direct_flow(page, server, screenshots, device):
     expect(page.locator("#sheet")).to_contain_text("1 条待试改")
     capture(page, screenshots, device + "-confirm")
     # A second authorized browser can watch phone tasks without starting any.
-    desktop = page.context.browser.new_page(viewport={"width": 1280, "height": 800})
+    desktop = page.context.browser.new_page(locale="zh-CN", viewport={"width": 1280, "height": 800})
     desktop.goto(server.link())
     loaded(desktop)
     press(desktop, "records")
@@ -375,7 +375,10 @@ def pairing_flow(browser, root):
         # Only these two loopback test contexts accept the ephemeral certificate.
         def phone():
             context = browser.new_context(
-                ignore_https_errors=True, viewport={"width": 390, "height": 844}, has_touch=True
+                locale="zh-CN",
+                ignore_https_errors=True,
+                viewport={"width": 390, "height": 844},
+                has_touch=True,
             )
             stack.callback(context.close)
             context.set_default_timeout(6000)
@@ -486,7 +489,7 @@ def main():
                 worker = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
                 worker.start()
                 page = browser.new_page(
-                    viewport={"width": width, "height": height}, has_touch=width < 800
+                    locale="zh-CN", viewport={"width": width, "height": height}, has_touch=width < 800
                 )
                 page.set_default_timeout(6000)
                 errors = []

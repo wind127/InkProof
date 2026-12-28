@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from html import escape
 
 from .errors import Conflict
+from .languages import review_language
 
 MAX_ITEMS = 500
 MAX_MESSAGES = 10_000
@@ -168,7 +169,10 @@ def send(state, data, packet):
 def reply(state, data, packet):
     """Check the thread head, without blocking replies on unrelated threads."""
     _check(state)
-    _fields(packet, {"action", "round", "id", "clientId", "kind", "text", "after"})
+    _fields(packet, {"action", "round", "id", "clientId", "kind", "text", "after"}, ("reviewLanguage",))
+    preference = {}
+    if "reviewLanguage" in packet:
+        preference["reviewLanguage"] = review_language(packet["reviewLanguage"])
     if packet["action"] != "reply":
         raise ValueError("手机只能提交作者回复")
     if not isinstance(packet["round"], str) or not packet["round"]:
@@ -195,7 +199,7 @@ def reply(state, data, packet):
         raise Conflict("该条目已有新消息，请刷新并核对后再回复")
     if kind in ("accept", "return") and not any(m["kind"] == "result" for m in item["messages"]):
         raise ValueError("收到修改结果后才能接受或退回")
-    _append(new, item, "author", kind, text, replyTo=after)
+    _append(new, item, "author", kind, text, replyTo=after, **preference)
     return new
 
 
@@ -229,6 +233,8 @@ def inbox(state, after=None):
         if msg["seq"] > after:
             row = {k: item[k] for k in ("id", "title", "location")}
             row.update({k: msg[k] for k in ("seq", "kind", "text", "created", "replyTo")})
+            if "reviewLanguage" in msg:
+                row["reviewLanguage"] = msg["reviewLanguage"]
             rows.append(row)
     if after > cursor:
         raise ValueError("after 超过本轮最新的作者消息序号")
@@ -266,6 +272,8 @@ def report(state) -> str:
             lines.extend([f"### #{msg['seq']} {sender} · {title}{ref}", "", msg["created"], ""])
             if msg["text"]:
                 field("正文", msg["text"])
+            if "reviewLanguage" in msg:
+                field("评审输出语言", msg["reviewLanguage"])
             for key, label in (("before", "修改前"), ("after", "修改后"), ("verification", "验证")):
                 if key in msg:
                     field(label, msg[key] or "（空文本）")

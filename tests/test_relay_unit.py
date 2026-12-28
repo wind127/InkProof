@@ -59,6 +59,27 @@ def desk(initial):
     return relay.send(initial, None, FIRST)
 
 
+@pytest.mark.parametrize("language", ["zh-CN", "en"])
+def test_review_language_is_an_optional_per_reply_preference(desk, language):
+    packet = note() | {"reviewLanguage": language}
+    saved = relay.reply(desk, None, packet)
+    (message,) = relay.inbox(saved)["messages"]
+    assert message["reviewLanguage"] == language and message["text"] == packet["text"]
+    assert relay.public(saved)["items"][0]["messages"][-1]["reviewLanguage"] == language
+    assert language in relay.report(saved)
+    assert relay.reply(saved, None, packet) is saved
+    with pytest.raises(Conflict):
+        relay.reply(saved, None, note())
+    later = relay.reply(saved, None, note("phone_0002", after=3))
+    assert "reviewLanguage" not in relay.inbox(later)["messages"][-1]
+
+
+@pytest.mark.parametrize("invalid", [None, "", "auto", "en-US", {}, ["en"], 1])
+def test_reply_rejects_unknown_languages(desk, invalid):
+    with pytest.raises(ValueError, match="评审输出语言"):
+        relay.reply(desk, None, note() | {"reviewLanguage": invalid})
+
+
 def test_multi_item_submit_does_not_rewrite_or_mutate_its_inputs(initial):
     old = deepcopy(initial)
     packet = deepcopy(FIRST)

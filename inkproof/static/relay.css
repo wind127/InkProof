@@ -21,7 +21,7 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
 .r-row { display: flex; gap: 8px; align-items: center; }
 
 /* Desktop controls are mounted only for an explicitly enabled relay. */
-#tools #relay-desktop { color: var(--accent); min-width: 44px; }
+#tools #relay-desktop { color: var(--accent); min-width: 44px; width: auto; }
 #relay-settings .sheet-head { position: sticky; top: 0; z-index: 1; background: var(--surface-paper); }
 .r-settings-read { margin-top: 14px; flex-wrap: wrap; }
 #relay-settings-status {
@@ -135,6 +135,7 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
   font-weight: 580;
   margin-left: 2px;
 }
+#relay-rows .r-row { flex-wrap: wrap; }
 
 /* Status Badges */
 .r-tag {
@@ -192,7 +193,8 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   padding: 2px 8px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: min(36px, 24%);
   max-width: 24%;
 }
 #relay-place { color: var(--ink-secondary); font-size: 13.5px; font-weight: 480; }
@@ -273,6 +275,7 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
 }
 
 .r-message .r-row {
+  flex-wrap: wrap;
   font-size: 13.5px;
   min-height: 30px;
   color: var(--accent);
@@ -501,6 +504,7 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
 
 #relay-intents {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-bottom: 9px;
@@ -617,6 +621,10 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
 #relay-status.r-error { color: var(--diff-del-ink); font-weight: 600; }
 #relay-status.r-queued { color: var(--warn-ink); font-weight: 620; }
 
+@media (min-width: 841px) and (max-width: 1050px) {
+  #relay-intents:lang(en) button { padding-inline: 5px; }
+}
+
 /* ── Mobile Primary Experience (<= 840px) ── */
 @media (max-width: 840px) {
   #relay { grid-template-columns: minmax(0, 1fr); }
@@ -687,8 +695,6 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
     padding: 9px 12px calc(10px + env(safe-area-inset-bottom));
   }
   #relay-intents {
-    display: flex;
-    flex-wrap: wrap;
     gap: 5px 4px;
     margin-bottom: 8px;
     background: var(--surface-desk);
@@ -705,6 +711,7 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
     white-space: nowrap;
   }
   #relay-intents [data-kind=reject] { flex-grow: 1.28; }
+  #relay-intents:lang(en) button:not([data-kind=accept], [data-kind=return]) { flex: 1 1 12%; }
   #relay-intents button[aria-pressed=true] {
     background: var(--surface-paper);
     border-color: var(--border-subtle);
@@ -745,6 +752,10 @@ body.relay-mode { height: 100vh; height: 100dvh; overflow: hidden; }
   #relay-text { min-height: 44px; padding: 8px 2px; font-size: 15.5px; }
   #relay-send { min-width: 68px; min-height: 44px; padding-inline: 12px; font-size: 14.5px; }
   .r-receipt { padding-inline: 3px; margin-top: 6px; font-size: 11.5px; }
+}
+
+@media (max-width: 380px) {
+  #tools:has(#relay-desktop) #relay-list .icon { display: none; }
 }
 
 @media (max-width: 375px) {

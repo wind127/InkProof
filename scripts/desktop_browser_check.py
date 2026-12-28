@@ -133,7 +133,7 @@ def main():
         browser = pw.chromium.launch(channel=args.channel, headless=True)
         with ReviewServer(desk, port=0) as server:
             page = browser.new_page(
-                viewport={"width": 390, "height": 720}, has_touch=True, is_mobile=True
+                locale="zh-CN", viewport={"width": 390, "height": 720}, has_touch=True, is_mobile=True
             )
             page.set_default_timeout(7000)
             errors = []

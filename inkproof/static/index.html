@@ -8,6 +8,8 @@
   <title>InkProof · 手机审阅台</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/relay.css">
+  <script defer src="/server-text.js"></script>
+  <script defer src="/i18n.js"></script>
   <script defer src="/relay.js"></script>
   <script defer src="/app.js"></script>
 </head>
@@ -23,7 +25,10 @@
       <b>InkProof</b><span>手机审阅台</span>
     </div>
     <div id="document"></div>
-    <div id="tools"></div>
+    <div class="toolbar">
+      <button type="button" id="language-button" class="bare" aria-haspopup="dialog" aria-controls="language-dialog" hidden></button>
+      <div id="tools"></div>
+    </div>
   </header>
   <div id="workspace" hidden>
     <aside id="queue" aria-label="评审队列"></aside>
@@ -39,8 +44,9 @@
   </div>
   <div id="relay" hidden></div>
   <div id="welcome">
-    <noscript>请在浏览器中启用 JavaScript 后重新打开 InkProof。</noscript>
+    <noscript>请在浏览器中启用 JavaScript 后重新打开 InkProof。<br><span lang="en">Enable JavaScript and reopen InkProof.</span></noscript>
   </div>
+  <dialog id="language-dialog" aria-labelledby="language-title"></dialog>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>

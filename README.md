@@ -47,9 +47,9 @@ cd InkProof
 python -m examples.preview
 ```
 
-Open the **full URL**, including the fragment after `#`, in a browser on that computer. Choose **通过** (Approve) or **退回** (Return) on thread 1, or inspect threads 2 and 3 under **意见清单**. Press `Ctrl+C` to stop and clear the temporary preview state.
+Open the **full URL**, including the fragment after `#`, in a browser on that computer. Choose **Approve** or **Return** on thread 1, or inspect threads 2 and 3 under **Reviews**. Press `Ctrl+C` to stop and clear the temporary preview state.
 
-**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local SQLite inbox until the session resumes. The UI and CLI prompts are in Simplified Chinese; messages can be in any language.
+**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local SQLite inbox until the session resumes.
 
 <p align="center">
   <a href="#records-and-privacy"><img src="https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square" alt="Local-first"></a>
@@ -57,6 +57,12 @@ Open the **full URL**, including the fragment after `#`, in a browser on that co
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-536579?style=flat-square" alt="MIT license"></a>
   <a href="https://github.com/wind127/InkProof/actions/workflows/checks.yml"><img src="https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
 </p>
+
+### Choose a language
+
+Open the globe menu in the top bar. **Interface language** follows the first Chinese or English preference in your browser and falls back to English. Choose **简体中文** or **English** to override it. The browser saves your choices for this site. Messages can be in any language. The CLI still uses Simplified Chinese.
+
+**Review output language** can match the interface or stay in Chinese or English. For example, you can use English menus while requesting Chinese comments on an English manuscript. In relay mode, each new reply carries your preference to the original agent, which decides how to respond. The default leaves the choice to that agent. In [document mode](docs/document-mode.md), new Codex tasks and copied prompts default to Simplified Chinese. Changing settings leaves existing messages, sample text and the manuscript untouched.
 
 ## How it works away from your desk
 

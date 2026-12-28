@@ -61,6 +61,12 @@ python -m examples.preview
   <a href="https://github.com/wind127/InkProof/actions/workflows/checks.yml"><img src="https://github.com/wind127/InkProof/actions/workflows/checks.yml/badge.svg?branch=main" alt="检查工作流"></a>
 </p>
 
+### 切换界面和评审语言
+
+点顶部的地球图标打开「语言设置」。**界面语言**默认按浏览器的偏好顺序匹配中文或英文，均未匹配时显示英文。也可手动选「简体中文」或「English」，当前浏览器会为这个站点记住选择。消息可以用任意语言，命令行提示仍为简体中文。
+
+**评审输出语言**可以跟随界面，也可以单独选中文或英文。例如，用中文界面审英文稿，可以让评审意见也用英文。中转模式默认沿用原会话，选定语言后，偏好随每条新回复发给原会话，由它按偏好答复。[文档模式](docs/document-mode.md)下，新发起的 Codex 任务和复制的指令默认要求用简体中文写评语。切换语言不会翻译已有消息、示例内容或论文正文。
+
 ## 离开电脑后，怎么接着改？
 
 - **核对上下文。** 展开当前意见即可查看对应原文。InkProof 只收发工作区选出的内容。
