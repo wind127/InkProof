@@ -20,26 +20,19 @@
 
 The screenshots use fictional data. The same workflow works for thesis drafts, copy edits and code reviews.
 
-## One-prompt setup
+<a id="one-prompt-setup"></a>
 
-Paste this into the active Codex session inside the project you want to review. Requires Python 3.10+ on your computer and a browser on your phone. InkProof uses your existing session and needs no separate API key.
+## Quick start
+
+Try the sample with Git and Python 3.10+ before you [pair your phone](#phone-setup).
 
 ```text
-Follow https://github.com/wind127/InkProof to pair my phone with this Codex session and verify a reply both ways.
+Run the local preview at https://github.com/wind127/InkProof without connecting a phone or Codex, verify the three prefilled threads and the six-point correction, then report the result without sharing the private link.
 ```
 
-You will need to verify the certificate and scan a private QR code on trusted Wi-Fi. **[Preview on this computer first](#try-it-locally)** to try the review without a phone.
+### Try it locally
 
-### Phone setup
-
-1. Follow the [setup guide](docs/codex-skill.md). Keep the source in a stable folder, install with `python -m pip install .` inside a Python 3.10+ virtual environment and verify `inkproof guide`. Reuse existing settings and channels; the [skill](skills/inkproof/SKILL.md) can also run directly from the source folder.
-2. Use the skill's `session.py` to open or resume `.inkproof-review` in the **user's project**. Default to [trusted Wi-Fi](#use-your-phone): have the owner verify the local certificate fingerprint and scan the private QR code. Enable remote access only on request. Keep pairing links, keys and channel data private and out of Git.
-3. Send a harmless check-in from the active session. Wait for a phone reply via `inbox`, answer it in the same thread and confirm the phone receives the reply. Report any unfinished step and leave project files untouched.
-4. Share the bookmarkable home URL, channel path and steps to reopen the same channel after a restart.
-
-## Try it locally
-
-With Python 3.10+, run these commands on your computer. The preview uses only the Python standard library and needs no phone, account or model.
+The preview uses only the Python standard library and needs no phone, account or model. Use `python3` if that is the Python 3 command on your computer.
 
 ```sh
 git clone https://github.com/wind127/InkProof.git
@@ -47,9 +40,26 @@ cd InkProof
 python -m examples.preview
 ```
 
-Open the **full URL**, including the fragment after `#`, in a browser on that computer. Choose **Approve** or **Return** on thread 1, or inspect threads 2 and 3 under **Reviews**. Press `Ctrl+C` to stop and clear the temporary preview state.
+Alternatively, [download the ZIP](https://github.com/wind127/InkProof/archive/refs/heads/main.zip), extract it and run the last command from the project root. Open the **full URL** in a browser on the same computer, including the fragment after `#`. Keep it private. Press `Ctrl+C` to stop and clear temporary data.
 
-**Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local SQLite inbox until the session resumes.
+### From 6% to 6 points
+
+**All three threads are prefilled. The preview does not reply automatically.** On thread 1, check that the score went from 72 to 78 (`78 − 72 = 6`), then choose **Approve** and confirm the decision. Check for the approved status. Choose **Return** instead to request a change. Open **Reviews** to try asking a question on thread 2 or 3.
+
+For a live reply, [connect the original Codex session](#connect-an-agent) and pair your phone. **Keep your computer and the InkProof server online.** If the agent pauses, delivered replies wait in the local SQLite inbox until the session resumes.
+
+## Phone setup
+
+Paste this into the active Codex session inside the project you want to review. Requires Python 3.10+ on your computer and a browser on your phone. InkProof uses your existing session and needs no separate API key. You will need to verify the certificate and scan a private QR code on trusted Wi-Fi.
+
+```text
+Follow https://github.com/wind127/InkProof to pair my phone with this Codex session and verify a reply both ways.
+```
+
+1. Follow the [setup guide](docs/codex-skill.md). Keep the source in a stable folder, install with `python -m pip install .` inside a Python 3.10+ virtual environment and verify `inkproof guide`. Reuse existing settings and channels; the [skill](skills/inkproof/SKILL.md) can also run directly from the source folder.
+2. Use the skill's `session.py` to open or resume `.inkproof-review` in the **user's project**. Default to [trusted Wi-Fi](#use-your-phone): have the owner verify the local certificate fingerprint and scan the private QR code. Enable remote access only on request. Keep pairing links, keys and channel data private and out of Git.
+3. Send a harmless check-in from the active session. Wait for a phone reply via `inbox`, answer it in the same thread and confirm the phone receives the reply. Report any unfinished step and leave project files untouched.
+4. Share the bookmarkable home URL, channel path and steps to reopen the same channel after a restart.
 
 <p align="center">
   <a href="#records-and-privacy"><img src="https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square" alt="Local-first"></a>
