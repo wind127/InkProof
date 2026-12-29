@@ -103,13 +103,13 @@ Any agent that runs CLI commands and exchanges JSON can use the [agent protocol]
 
 ## Use your phone
 
-Choose how your phone reaches the server (detailed guides are in Chinese):
+Choose how your phone reaches the server. For a first connection on a trusted network, follow the [English pairing guide](docs/pairing.en.md).
 
 | Where you review | Command on your computer |
 | --- | --- |
 | Local browser | `inkproof -w .inkproof-review serve --port 0` and open the printed URL |
-| Same trusted Wi-Fi | `inkproof -w .inkproof-review serve --lan --pair --qr` — verify the local cert via [pairing guide](docs/pairing.md) |
-| Mobile data or another Wi-Fi | Set up the [optional Tailscale Funnel helper](docs/remote.md), then run `inkproof -w .inkproof-review serve --remote --remote-page` |
+| Same trusted Wi-Fi | `inkproof -w .inkproof-review serve --lan --pair --qr` — [verify the certificate](docs/pairing.en.md#verify-the-certificate) before scanning |
+| Mobile data or another Wi-Fi | Set up the [optional Tailscale Funnel helper (guide in Chinese)](docs/remote.md), then run `inkproof -w .inkproof-review serve --remote --remote-page` |
 
 Remote access is off by default. Browser authorization lasts up to 90 days per origin and requires no phone app, VPN or custom certificate in remote mode.
 
@@ -133,4 +133,4 @@ inkproof -w .inkproof-review stop-remote
 
 </details>
 
-[Agent protocol](docs/relay.md) · [Pairing guide](docs/pairing.md) · [Remote access](docs/remote.md) · [Legacy document mode](docs/document-mode.md) · [Formats & limits](docs/formats.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Agent protocol](docs/relay.md) · [Pairing guide](docs/pairing.en.md) · [Remote access (in Chinese)](docs/remote.md) · [Legacy document mode](docs/document-mode.md) · [Formats & limits](docs/formats.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
