@@ -11,7 +11,7 @@
 
 <a id="what-the-review-looks-like"></a>
 
-**Your draft says “up 6%.” The scores went from 72 to 78.** Reply from your phone, ask the original Codex session to use points and check the exact change before you approve it.
+**Your draft says “up 6%.” The scores went from 72 to 78.** Review the document on your phone, reply to the Codex comment next to the sentence and check that the edit says “up 6 points” before you approve it.
 
 <p align="center">
   <img src="docs/mobile-review.png" width="304" alt="Phone review showing a score increase from 72 to 78. The author asks to keep both scores and report the point difference.">
