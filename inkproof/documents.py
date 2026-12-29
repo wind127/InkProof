@@ -221,6 +221,9 @@ def _closing(line, start, end, depth):
 def _syntax(i, line, tex, state):
     """Conservative syntax fingerprint, deliberately not a TeX/Markdown renderer."""
     fence, end, depth = state
+    if not tex and end == "---":
+        # YAML ends on a delimiter line, never on dashes inside a scalar.
+        return (_INITIAL if line.rstrip() in ("---", "...") else state), [line]
     if fence:
         if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*", line):
             fence = ""

@@ -15,6 +15,19 @@ def change(block, before, after, start=0):
     return dict(block=block, start=start, end=start + len(before), before=before, after=after)
 
 
+def test_yaml_document_end_unlocks_body_but_preserves_front_matter():
+    raw = b"---\ntitle: draft\n...\ndraft"
+    with pytest.raises(ValueError):
+        apply_edits("x.md", raw, [change("L2", "draft", "final", 7)])
+    assert apply_edits("x.md", raw, [change("L4", "draft", "final")]) == b"---\ntitle: draft\n...\nfinal"
+
+
+def test_yaml_dashes_inside_title_do_not_expose_metadata():
+    raw = b"---\ntitle: first --- last\nstatus: draft\n---\nbody"
+    with pytest.raises(ValueError):
+        apply_edits("x.md", raw, [change("L3", "draft", "final", 8)])
+
+
 def test_markdown_preserves_bom_mixed_endings_and_original_coordinates():
     text = "# 模型评估\r\n \t \n  🧪A提高了20%，A提高了20%。\r末段"
     raw = b"\xef\xbb\xbf" + text.encode()
