@@ -107,6 +107,48 @@ def test_preserves_source_syntax(suffix, text, target):
         apply_edits(name, raw, [change(block["id"], target, "代替", block["text"].index(target))])
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "示例 `a ``` b `` sample ` 正文",
+        "示例 `a ``` sample ` 正文",
+        "```sample``` 正文",
+        "> ```sample``` 正文",
+        "示例 ``a ````` b ``` sample `` 正文",
+        "示例 `a ```\n后续 `` sample ` 正文",
+        "> ~~~py\n> sample\n> ~~~~\n正文",
+        "> > ~~~\n> > sample\n> > ~~~\n正文",
+        "- ~~~py\n  sample\n  ~~~\n正文",
+        "1. ```md\n   sample\n   ```\n正文",
+        "> - ~~~\n>   sample\n>   ~~~\n正文",
+        "> ~~~\n> sample\n正文",
+        "~~~\n> ~~~\nsample\n~~~\n正文",
+    ],
+)
+def test_markdown_code_stays_protected_but_following_prose_can_change(text):
+    raw = text.encode()
+    blocks = parse_document("x.md", raw)
+
+    def replace(word):
+        block = next(b for b in blocks if word in b["text"])
+        return change(block["id"], word, "修改", block["text"].index(word))
+
+    with pytest.raises(ValueError, match="排版"):
+        validate_edit("x.md", raw, replace("sample"))
+    with pytest.raises(ValueError, match="排版"):
+        apply_edits("x.md", raw, [replace("正文"), replace("sample")])
+    assert apply_edits("x.md", raw, [replace("正文")]) == text.replace("正文", "修改").encode()
+
+
+def test_tex_even_backslashes_do_not_escape_closing_dollar():
+    text = r"公式 $a\\$ 正文"
+    edit = change("L1", "正文", "修改", text.index("正文"))
+    assert apply_edits("x.tex", text.encode(), [edit]) == text.replace("正文", "修改").encode()
+    text = r"公式 $a\$b$ 正文"
+    with pytest.raises(ValueError, match="排版"):
+        apply_edits("x.tex", text.encode(), [change("L1", "b", "c", text.index("b"))])
+
+
 def test_can_edit_prose_near_tex_math_and_citations():
     raw = r"\begin{document}由 $a=1$ 可知结果显著提升\cite{Wang}。".encode()
     text = raw.decode()

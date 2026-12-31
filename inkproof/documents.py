@@ -190,6 +190,9 @@ _PROSE_ENVS = {
     "titlepage",
 }
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
+_QUOTE = re.compile(r" {0,3}> ?")
+_LIST = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)]) {1,4}(?! )")
+_TICKS = re.compile(r"`+")
 _PREFIX = re.compile(r"\s*(?:#{1,6}\s+|>+\s*|(?:[-+*]|[0-9]+[.)])\s+|\[[^\]]+\]:)")
 _COMMAND = re.compile(r"\\(?:[a-zA-Z@]+\*?|.)")
 _URL = re.compile(r"(?:https?://|www\.)[^\s<>\[\]()]+")
@@ -199,7 +202,47 @@ _PAIRS = {"}": "{", "]": "[", ")": "("}
 _BRACKET = re.compile(r"\\. | [\[\](){}]", re.VERBOSE)
 
 
-def _closing(line, start, end, depth):
+def _open_fence(line):
+    """Remember block quote markers and list continuation widths separately."""
+    if "~~~" not in line and "```" not in line:
+        return None
+    line = line.expandtabs(4)
+    containers = []
+    pos = 0
+    while True:
+        if quote := _QUOTE.match(line, pos):
+            containers.append(None)
+            pos = quote.end()
+        elif item := _LIST.match(line, pos):
+            containers.append(item.end() - pos)
+            pos = item.end()
+        else:
+            marker = _FENCE.match(line, pos)
+            if not marker or (marker[1][0] == "`" and "`" in line[marker.end() :]):
+                return None
+            return marker[1], tuple(containers)
+
+
+def _fence_content(line, containers):
+    """A missing container ends its fence before the new paragraph starts."""
+    line = line.expandtabs(4)
+    pos = 0
+    for width in containers:
+        if width is None:
+            quote = _QUOTE.match(line, pos)
+            if not quote:
+                return None
+            pos = quote.end()
+        elif line.startswith(" " * width, pos):
+            pos += width
+        elif not line[pos:].strip():
+            return ""
+        else:
+            return None
+    return line[pos:]
+
+
+def _closing(line, start, end, depth, tex):
     """Scan a protected span, including nested braces or link destinations."""
     if depth:
         opening = _PAIRS[end]
@@ -211,10 +254,21 @@ def _closing(line, start, end, depth):
                 if not depth:
                     return token.end(), 0
         return -1, depth
+    if not tex and end.startswith("`"):
+        # A longer run is literal code, not a closer followed by a new opener.
+        for token in _TICKS.finditer(line, start):
+            if token.end() - token.start() == len(end):
+                return token.end(), 0
+        return -1, 0
     pos = line.find(end, start)
     if end in ("$", "$$"):
-        while pos != -1 and pos > start and line[pos - 1] == "\\":
-            pos = line.find(end, pos + len(end))
+        while pos != -1:
+            cursor = pos
+            while cursor > start and line[cursor - 1] == "\\":
+                cursor -= 1
+            if (pos - cursor) % 2 == 0:
+                break
+            pos = line.find(end, pos + 1)
     return (pos + len(end) if pos != -1 else -1), 0
 
 
@@ -225,14 +279,19 @@ def _syntax(i, line, tex, state):
         # YAML ends on a delimiter line, never on dashes inside a scalar.
         return (_INITIAL if line.rstrip() in ("---", "...") else state), [line]
     if fence:
-        if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*", line):
-            fence = ""
-        return (fence, end, depth), [line]
+        marker, containers = fence
+        content = _fence_content(line, containers)
+        if content is not None:
+            closer = _FENCE.fullmatch(content.rstrip())
+            closed = closer and closer[1].startswith(marker)
+            return (_INITIAL if closed else state), [line]
+        state = _INITIAL
+        fence = ""
     locked = []
     pos = 0
     if not tex and not end:
-        if opening := _FENCE.match(line):
-            return (opening[1], "", 0), [line]
+        if opening := _open_fence(line):
+            return (opening, "", 0), [line]
         if i == 0 and line.strip() == "---":
             return ("", "---", 0), [line]
         if line.startswith(("    ", "\t")) or re.match(r"\s*(?:[-=*]{3,}|\[[^\]]+\]:.*)\s*$", line):
@@ -242,7 +301,7 @@ def _syntax(i, line, tex, state):
             locked.append(prefix[0])
     while pos < len(line):
         if end:
-            stop, depth = _closing(line, pos, end, depth)
+            stop, depth = _closing(line, pos, end, depth, tex)
             if stop == -1:
                 locked.append(line[pos:])
                 break
